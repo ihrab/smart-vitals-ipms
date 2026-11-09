@@ -32,7 +32,8 @@ CREATE TABLE IF NOT EXISTS patients (
     risk_group   TEXT NOT NULL CHECK (risk_group IN ('Low', 'Medium', 'High')),   -- R1
     conditions   TEXT NOT NULL,
     diabetic     INTEGER NOT NULL,
-    age_band     TEXT NOT NULL
+    age_band     TEXT NOT NULL,
+    device       TEXT NOT NULL DEFAULT 'smartwatch'   -- smartwatch / fitness band / hospital monitor
 );
 CREATE TABLE IF NOT EXISTS readings (
     id           INTEGER PRIMARY KEY,
@@ -44,6 +45,7 @@ CREATE TABLE IF NOT EXISTS readings (
     activity     TEXT,
     status       TEXT,                     -- Normal / Warning / Critical / Unknown
     p_critical   REAL,
+    score        INTEGER,                  -- NEWS2 points of the values in this reading (watch alerts)
     sensor_error TEXT                      -- which vitals were impossible and set aside (T9)
 );
 CREATE INDEX IF NOT EXISTS readings_by_patient ON readings (patient_id, measured_at);
@@ -90,4 +92,7 @@ def connect(path=None):
     con.execute("PRAGMA journal_mode = WAL")       # readers (dashboard) do not block the writer (API)
     con.execute("PRAGMA synchronous = NORMAL")     # safe with WAL, far fewer slow disk flushes
     con.executescript(SCHEMA)
+    for table, column, kind in [("patients", "device", "TEXT NOT NULL DEFAULT 'smartwatch'"), ("readings", "score", "INTEGER")]:
+        if column not in [r["name"] for r in con.execute(f"PRAGMA table_info({table})")]:
+            con.execute(f"ALTER TABLE {table} ADD COLUMN {column} {kind}")     # databases made before this column
     return con

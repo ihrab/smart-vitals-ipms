@@ -30,18 +30,22 @@ Missing values are common and realistic: temperature is missing in about 66% of 
 
 ## 2. Live monitoring: my own simulator
 
-`simulator/` plays a 24/7 "day in the life" for each of the 6 demo patients (`app/seed.py`, invented: no real people), as the home kit would send it:
+`simulator/` plays a 24/7 "day in the life" for each of the 13 demo patients (`app/seed.py`, invented: no real people), as their device would send it (`src/devices.py`):
 
 | Device it stands in for | What | How often |
 |---|---|---|
-| Smartwatch | heart rate, SpO2, movement (activity) | every minute |
-| Smartwatch skin sensor | temperature | every 5 minutes |
-| CGM patch (diabetic patients) | glucose | every 5 minutes |
-| Bluetooth BP cuff | systolic / diastolic BP | 08:00 and 20:00 (every 4 h for hypertension) |
+| Smartwatch (6 community patients) | heart rate, movement (activity) | every minute |
+| | SpO2 | every 10 minutes; every minute for 15 minutes after a low value (adaptive re-check) |
+| | (off for 30 minutes each morning to charge) | nothing sent |
+| Fitness band (4 community patients) | heart rate, movement | every minute |
+| | SpO2 | every 30 minutes (adaptive re-check as above) |
+| Hospital bedside monitor (3 ward patients) | heart rate, SpO2 | every minute |
+| | blood pressure, temperature | hourly (BP every 15 minutes during an emergency) |
+| | glucose (diabetic patients) | every 4 hours |
 
-Each patient's normal values come from their conditions (e.g. COPD: SpO2 about 92.5%; hypertension: systolic about 142 mmHg). Daily routine: sleep 23:00–07:00 (lower HR), walking 08:00–09:00 and 17:00–18:00, exercise 18:00–18:30 for three patients. Deterioration episodes (COPD exacerbation, sepsis-like, hypoglycaemia, fast arrhythmia) ramp in over 15 minutes and are more likely for High-risk patients (60% / 30% / 10% per 6 h for High / Medium / Low).
+Each patient's normal values come from their conditions (e.g. COPD: SpO2 about 92.5%; hypertension: systolic about 142 mmHg). Daily routine: **workers** sleep 23:00–07:00, commute 08:00–09:00 and 17:30–18:30 and work 09:00–17:30 on weekdays (three also exercise 19:00–19:30); **retired** patients rest at home with two walks a day; **inpatients** stay on the ward. The body is simulated in full, but each device only reports what it can measure. The 6-hour history is a calm day; deterioration episodes (COPD exacerbation, sepsis-like, hypoglycaemia, fast arrhythmia) ramp in over 15 minutes and are started by `--demo` and the experiments.
 
-**Problems built in on purpose to test R9:** dropouts (1% of HR and SpO2 values missing), impossible values (0.2%: HR 0 or 300), a frozen watch (in `tests/test_gateway.py`: 10 identical readings), no signal (every patient once, 15–30 minutes, e.g. on the Underground), messages sent twice (2% of batches, a lost acknowledgement) and late delivery (everything buffered during no signal).
+**Problems built in on purpose to test R9:** dropouts (1% of HR and SpO2 values missing; 8% for a watch while walking or exercising: motion), impossible values (0.2%: HR 0 or 300), a frozen watch (in `tests/test_gateway.py`: 10 identical readings), no signal (every community patient once, 15–30 minutes, e.g. on the Underground), messages sent twice (2% of batches, a lost acknowledgement) and late delivery (everything buffered during no signal).
 
 ## Columns (live system and model)
 

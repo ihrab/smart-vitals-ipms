@@ -79,9 +79,9 @@ def main():
     challenge = pd.read_csv(ROOT / "data" / "processed" / "challenge_labelled.csv.gz", usecols=["heart_rate", "spo2", "systolic_bp", "temperature", "status"])
     sim = []
     start = datetime(2026, 11, 20, 10, tzinfo=timezone.utc)
-    for i, (pid, _, conditions, _, _) in enumerate(PATIENTS):
-        p = Patient(pid, conditions, seed=500 + i)
-        sim += [p.reading(start + timedelta(minutes=m)) for m in range(0, 600)]
+    for i, (pid, _, conditions, _, _, _, routine) in enumerate(PATIENTS):
+        p = Patient(pid, conditions, seed=500 + i, routine=routine)      # the true body, all vital signs
+        sim += [p.body(start + timedelta(minutes=m))[0] for m in range(0, 600)]
     sim = pd.DataFrame(sim)
     rows = []
     for name, t in [("Simulator (home, my patients)", sim), ("Challenge 2019 (ICU, Normal hours)", challenge[challenge.status == "Normal"]),

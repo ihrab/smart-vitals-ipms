@@ -1,6 +1,8 @@
 """System tests for the API: one test per row of docs/test-plan.md (T1, T3-T11).
 
-Each test gets a fresh database with the two demo clinicians and twelve demo patients.
+Each test gets a fresh database with the three demo clinicians and thirteen demo patients:
+P001-P005 Dr Khan and P006-P010 Dr Patel (smartwatch or fitness band, in the community),
+P011-P013 Dr Ahmed (hospital bedside monitor: every vital sign, judged by the model).
 """
 from datetime import datetime, timedelta, timezone
 
@@ -15,6 +17,8 @@ KEY = {"X-Device-Key": main.GATEWAY_KEY}
 T0 = datetime(2026, 11, 20, 9, 0, tzinfo=timezone.utc)
 HEALTHY = dict(heart_rate=72, spo2=97, systolic_bp=122, diastolic_bp=78, temperature=36.8)
 CRITICAL = dict(heart_rate=138, spo2=86, systolic_bp=86, diastolic_bp=50, temperature=39.4)
+WATCH_WORRYING = dict(heart_rate=125, spo2=89)        # HR +2, SpO2 +3: watch score 5
+WARD, WARD2 = "P011", "P012"                          # Dr Ahmed's hospital patients
 
 
 @pytest.fixture
@@ -42,33 +46,31 @@ def send(api, *readings):
 
 
 def test_T1_readings_from_ten_patients_are_all_stored(api):
-    for p in range(7, 11):              # the demo has 6 patients: enrol 4 more for this test
-        main.con.execute("INSERT INTO patients VALUES (?, 1, 'Low', 'none', 0, '40-49')", (f"P{p:03d}",))
-    batch =[reading(f"P{p:03d}", m, **HEALTHY) for p in range(1, 11) for m in range(10)]
+    batch = [reading(f"P{p:03d}", m, **HEALTHY) for p in range(1, 11) for m in range(10)]
     send(api, *batch)
     stored = main.con.execute("SELECT COUNT(*) FROM readings").fetchone()[0]
     assert stored == 100
 
 
 def test_T3_critical_reading_alerts_the_assigned_clinician(api):
-    result = send(api, reading("P001", 0, **CRITICAL))[0]
+    result = send(api, reading(WARD, 0, **CRITICAL))[0]
     assert result["status"] == "Critical" and result["alert_id"]
-    alerts = api.get("/alerts", headers=login(api, "dr.khan")).json()
+    alerts = api.get("/alerts", headers=login(api, "dr.ahmed")).json()
     assert len(alerts) == 1
     alert = alerts[0]
-    assert alert["patient_id"] == "P001"                                # patient ID
+    assert alert["patient_id"] == WARD                                  # patient ID
     assert alert["vitals"]["spo2"] == 86 and alert["vitals"]["heart_rate"] == 138   # the vitals
     assert alert["measured_at"].startswith("2026-11-20T09:00")          # the timestamp
     assert "SpO2 86" in alert["reason"]                                 # why it fired
-    assert api.get("/alerts", headers=login(api, "dr.patel")).json() == []   # not sent to another clinician
+    assert api.get("/alerts", headers=login(api, "dr.khan")).json() == []    # not sent to another clinician
 
 
 def test_T4_clinician_cannot_see_another_clinicians_patient(api):
     patel = login(api, "dr.patel")
     for path in ["/patients/P001", "/patients/P001/readings", "/patients/P001/alerts", "/patients/P001/thresholds"]:
         assert api.get(path, headers=patel).status_code == 403
-    assert api.get("/patients/P004", headers=patel).status_code == 200
-    assert {p["id"] for p in api.get("/patients", headers=patel).json()} == {"P004", "P005", "P006"}
+    assert api.get("/patients/P006", headers=patel).status_code == 200
+    assert {p["id"] for p in api.get("/patients", headers=patel).json()} == {f"P{i:03d}" for i in range(6, 11)}
 
 
 def test_T4_no_token_no_access(api):
@@ -94,8 +96,8 @@ def test_T7_sensor_dropout_no_crash_no_false_alert(api):
 
 
 def test_T8_late_reading_stored_in_order_without_a_second_alert(api):
-    first = send(api, reading("P001", 10, **CRITICAL))[0]
-    late = send(api, reading("P001", 5, **CRITICAL))[0]   # measured earlier, arrives later
+    first = send(api, reading(WARD, 10, **CRITICAL))[0]
+    late = send(api, reading(WARD, 5, **CRITICAL))[0]   # measured earlier, arrives later
     assert first["alert_id"] and late["alert_id"] is None
     assert main.con.execute("SELECT COUNT(*) FROM alerts").fetchone()[0] == 1
     order = [r[0] for r in main.con.execute("SELECT measured_at FROM readings ORDER BY measured_at")]
@@ -109,7 +111,7 @@ def test_T9_impossible_value_is_a_sensor_error_not_an_alert(api):
 
 
 def test_T10_same_message_twice_gives_one_alert(api):
-    message = reading("P001", 0, msg="phone-42", **CRITICAL)
+    message = reading(WARD, 0, msg="phone-42", **CRITICAL)
     first, again = send(api, message)[0], send(api, message)[0]
     assert first["alert_id"] and again["result"] == "duplicate ignored"
     assert main.con.execute("SELECT COUNT(*) FROM readings").fetchone()[0] == 1
@@ -138,29 +140,29 @@ def test_copd_target_spo2_is_respected(api):
 
 
 def test_one_alert_per_episode_then_a_new_episode(api):
-    ids = [send(api, reading("P001", m, **CRITICAL))[0]["alert_id"] for m in range(5)]
+    ids = [send(api, reading(WARD, m, **CRITICAL))[0]["alert_id"] for m in range(5)]
     assert ids[0] and ids[1:] == [None] * 4
-    alert = api.get("/alerts", headers=login(api, "dr.khan")).json()[0]
+    alert = api.get("/alerts", headers=login(api, "dr.ahmed")).json()[0]
     assert alert["readings_in_episode"] == 5
-    assert send(api, reading("P001", 120, **CRITICAL))[0]["alert_id"]       # 2 hours later: new episode
+    assert send(api, reading(WARD, 120, **CRITICAL))[0]["alert_id"]       # 2 hours later: new episode
 
 
 def test_acknowledge_and_escalation(api):
-    alert_id = send(api, reading("P001", 0, **CRITICAL))[0]["alert_id"]
+    alert_id = send(api, reading(WARD, 0, **CRITICAL))[0]["alert_id"]
     main.con.execute("UPDATE alerts SET created_at = ? WHERE id = ?",
                      ((datetime.now(timezone.utc) - timedelta(minutes=15)).isoformat(), alert_id))
-    khan = login(api, "dr.khan")
-    assert api.get("/alerts", headers=khan).json()[0]["escalated"] is True
-    done = api.post(f"/alerts/{alert_id}/acknowledge", headers=khan).json()
+    ahmed = login(api, "dr.ahmed")
+    assert api.get("/alerts", headers=ahmed).json()[0]["escalated"] is True
+    done = api.post(f"/alerts/{alert_id}/acknowledge", headers=ahmed).json()
     assert done["status"] == "acknowledged" and done["escalated"] is False
     assert api.post(f"/alerts/{alert_id}/acknowledge", headers=login(api, "dr.patel")).status_code == 403
 
 
 def test_location_only_kept_with_critical_alerts(api):
-    send(api, reading("P001", 0, location="51.50,-0.12", **HEALTHY))
-    send(api, reading("P002", 0, location="51.50,-0.12", **CRITICAL))
+    send(api, reading(WARD, 0, location="51.50,-0.12", **HEALTHY))
+    send(api, reading(WARD2, 0, location="51.50,-0.12", **CRITICAL))
     rows = main.con.execute("SELECT patient_id, location FROM alerts").fetchall()
-    assert [(r[0], r[1]) for r in rows] == [("P002", "51.50,-0.12")]
+    assert [(r[0], r[1]) for r in rows] == [(WARD2, "51.50,-0.12")]
     assert "location" not in [c[1] for c in main.con.execute("PRAGMA table_info(readings)")]
 
 
@@ -174,6 +176,34 @@ def test_phone_alarm_reaches_the_clinician(api):
 def test_every_access_is_audited(api):
     khan = login(api, "dr.khan")
     api.get("/patients/P001", headers=khan)
-    api.get("/patients/P004", headers=khan)       # refused
+    api.get("/patients/P006", headers=khan)       # refused (Dr Patel's patient)
     actions = [r["action"] for r in api.get("/audit", headers=khan).json()]
     assert "viewed patient" in actions and "refused: not own patient" in actions
+
+
+# ---------- smartwatch / fitness band patients (community) ----------
+def test_watch_alert_needs_two_worrying_readings_in_a_row(api):
+    first = send(api, reading("P001", 0, **WATCH_WORRYING))[0]
+    assert first["status"] == "Warning" and first["alert_id"] is None       # one reading could be a glitch
+    second = send(api, reading("P001", 1, **WATCH_WORRYING))[0]
+    assert second["alert_id"]
+    alert = api.get("/alerts", headers=login(api, "dr.khan")).json()[0]
+    assert alert["source"] == "watch score" and "please confirm" in alert["reason"]
+
+
+def test_one_worrying_watch_reading_then_normal_does_not_alert(api):
+    send(api, reading("P001", 0, **WATCH_WORRYING))
+    assert send(api, reading("P001", 1, heart_rate=80, spo2=96))[0]["alert_id"] is None
+    assert send(api, reading("P001", 2, heart_rate=81))[0]["alert_id"] is None
+
+
+def test_watch_patient_is_never_called_critical_without_bp_and_temperature(api):
+    result = send(api, reading("P002", 0, heart_rate=138, spo2=86))[0]
+    assert result["status"] == "Warning" and result["p_critical"] is None   # judged by the watch score, not the model
+
+
+def test_each_patient_has_a_device(api):
+    devices = {p["id"]: p["device"] for p in api.get("/patients", headers=login(api, "dr.khan")).json()}
+    assert set(devices.values()) <= {"smartwatch", "fitness band"}
+    ward = {p["device"] for p in api.get("/patients", headers=login(api, "dr.ahmed")).json()}
+    assert ward == {"hospital monitor"}

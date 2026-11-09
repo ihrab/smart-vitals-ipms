@@ -18,6 +18,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 import src.settings  # noqa: E402,F401  (reads .env)
+from src.devices import DEVICES, LABELS, WEARABLES  # noqa: E402
 from src.features import FRESH_FOR  # noqa: E402
 from src.news2 import BANDS, label, points  # noqa: E402
 
@@ -38,7 +39,11 @@ LIMITS = [("hr_low", "heart_rate", "Heart rate below"), ("hr_high", "heart_rate"
 STATE_COLOUR = {"Alert": "#c62828", "Check": "#b26a00", "Stable": "#2e7d32", "No signal": "#8a94a6"}
 STATE_DOT = {"Alert": "🔴", "Check": "🟡", "Stable": "🟢", "No signal": "⚪"}
 STATUS_COLOUR = {"Normal": "#2e7d32", "Warning": "#e08a00", "Critical": "#c62828"}
-SOURCE = {"model": "Early-warning score", "clinician threshold": "Patient's own limit", "phone (edge)": "Patient's phone"}
+SOURCE = {"model": "Early-warning score", "watch score": "Watch early-warning score",
+          "clinician threshold": "Patient's own limit", "phone (edge)": "Patient's phone"}
+DEVICE_ICON = {"smartwatch": "⌚", "fitness band": "📿", "hospital monitor": "🏥"}
+ACTIVITY_WORDS = {"sleeping": "asleep", "resting": "resting", "working": "at work", "walking": "walking or commuting",
+                  "exercise": "exercising"}
 ORDER = ["Normal", "Warning", "Critical"]
 NO_SIGNAL = pd.Timedelta(minutes=5)       # nothing measured for this long: the phone is probably offline
 
@@ -159,6 +164,8 @@ def state(p):
 
 
 def conditions(p):
+    if p["conditions"] == "none":
+        return "No long-term condition"
     text = ", ".join(c.upper() if c == "copd" else c for c in p["conditions"].split(", "))
     return html.escape(text[:1].upper() + text[1:])
 
@@ -214,17 +221,24 @@ tab_patients, tab_alerts, tab_accuracy, tab_log = st.tabs(["Patients", "Alerts",
 
 
 # ---------- patients: list on the left, one patient on the right ----------
+def measured(p):
+    """The vital signs this patient's device actually measures (glucose only for diabetic patients)."""
+    return [v for v in VITALS if DEVICES[p["device"]][v] and (v != "glucose" or p["diabetic"])]
+
+
 def vital_cards(p, data):
     cards = []
     for vital, (name, unit) in VITALS.items():
-        if vital == "glucose" and not p["diabetic"]:
+        if vital not in measured(p):
             continue
         value, when = latest(data, vital)
         text = "–" if value is None else f"{value:.1f}" if vital == "temperature" else f"{value:.0f}"
         if vital == "systolic_bp" and value is not None:
             diastolic, _ = latest(data, "diastolic_bp")
             text += f"/{diastolic:.0f}" if diastolic is not None else ""
-        foot = f"measured {ago(when)}" if when is not None else "no recent reading"
+        every = DEVICES[p["device"]][vital]
+        foot = (f"measured {ago(when)}" if when is not None else "no recent reading") + \
+               (f" · every {every} min" if every > 1 else "")
         cards.append(f'<div class="sv-card"><div class="sv-card-lab">{name}</div>'
                      f'<div class="sv-card-val {tone(vital, value)}">{text}<span class="sv-unit">{unit}</span></div>'
                      f'<div class="sv-card-foot">{foot}</div></div>')
@@ -304,10 +318,11 @@ def limits_form(pid):
 
 def patient_detail(p):
     pid = p["id"]
+    where = "in the community: home, work, out and about" if p["device"] in WEARABLES else "hospital ward"
     st.markdown(f'<span class="sv-pid">{pid}</span><span class="sv-pill {p["risk_group"]}">{p["risk_group"]} risk</span>'
                 f'{state_pill(state(p))}<div class="sv-sub" style="margin-top:4px">{conditions(p)}'
-                f' · age {p["age_band"]} · wears a smartwatch and BP cuff{" and a glucose patch" if p["diabetic"] else ""}'
-                f'</div>', unsafe_allow_html=True)
+                f' · age {p["age_band"]} · {DEVICE_ICON[p["device"]]} {LABELS[p["device"]]} · {where}</div>',
+                unsafe_allow_html=True)
     for a in [a for a in call("GET", f"/patients/{pid}/alerts") if a["status"] == "open"]:
         st.markdown(alert_banner(a), unsafe_allow_html=True)
         if st.button("Acknowledge", key=f"ack_detail_{a['id']}", type="primary"):
@@ -321,12 +336,19 @@ def patient_detail(p):
         st.info("No readings in this period yet.")
         return
     st.markdown(vital_cards(p, data), unsafe_allow_html=True)
+    now_doing = data.activity.dropna().iloc[-1] if data.activity.notna().any() else None
+    missing = [VITALS[v][0].lower() for v in ("systolic_bp", "temperature") if v not in measured(p)]
+    note = (f"Now {ACTIVITY_WORDS.get(now_doing, now_doing)}. " if now_doing else "") + \
+           (f"A {p['device']} does not measure {' or '.join(missing)}, so alerts use heart rate and oxygen; "
+            "oxygen is re-checked every minute when it looks low." if missing else "")
+    if note:
+        st.markdown(f'<div class="sv-key">{note}</div>', unsafe_allow_html=True)
     end = pd.Timestamp.now(tz="UTC")
     x_scale = alt.Scale(domain=[when_for_chart(end - pd.Timedelta(hours=hours)), when_for_chart(end)])
     st.markdown('<div class="sv-key">Shaded band = normal range · coloured dots = readings that need attention '
                 '(hover for details) · dashed red line = this patient\'s own limit</div>', unsafe_allow_html=True)
     limits = call("GET", f"/patients/{pid}/thresholds")
-    shown = [v for v in VITALS if v != "glucose" or p["diabetic"]]
+    shown = measured(p)
     grid = st.columns(2)
     for i, vital in enumerate(shown):
         chart = vital_chart(data, vital, limits, x_scale, {1: "1min", 6: "5min", 24: "15min"}[hours])
@@ -355,8 +377,8 @@ with tab_patients:
                 if st.button(f"{STATE_DOT[word]}  {p['id']}  ·  {word}", key=f"pick_{p['id']}",
                              type="primary" if chosen else "secondary", use_container_width=True):
                     st.session_state.chosen = p["id"]; st.rerun(scope="fragment")
-                st.markdown(f'<div class="sv-under">{p["risk_group"]} risk · {conditions(p)}</div>',
-                            unsafe_allow_html=True)
+                st.markdown(f'<div class="sv-under">{DEVICE_ICON[p["device"]]} {LABELS[p["device"]]} · '
+                            f'{p["risk_group"]} risk · {conditions(p)}</div>', unsafe_allow_html=True)
             st.caption("Only patients assigned to you are shown.")
         with right:
             patient_detail(next(p for p in mine if p["id"] == st.session_state.chosen))
@@ -381,12 +403,12 @@ with tab_alerts:
 
 
 # ---------- accuracy ----------
-def matrix_chart(matrix):
+def matrix_chart(matrix, columns=ORDER, x_title="What the system said"):
     """Confusion matrix: rows = the reference label, columns = what the system said."""
     rows = [{"truth": t, "said": s, "count": int(matrix[i][j]),
-             "share": matrix[i][j] / max(sum(matrix[i]), 1)} for i, t in enumerate(ORDER) for j, s in enumerate(ORDER)]
+             "share": matrix[i][j] / max(sum(matrix[i]), 1)} for i, t in enumerate(ORDER) for j, s in enumerate(columns)]
     table = pd.DataFrame(rows)
-    base = alt.Chart(table).encode(x=alt.X("said:N", sort=ORDER, title="What the system said", axis=alt.Axis(labelAngle=0)),
+    base = alt.Chart(table).encode(x=alt.X("said:N", sort=list(columns), title=x_title, axis=alt.Axis(labelAngle=0)),
                                    y=alt.Y("truth:N", sort=ORDER, title="Reference label"))
     cells = base.mark_rect(cornerRadius=4).encode(
         color=alt.Color("share:Q", scale=alt.Scale(range=["#f4f6f9", "#0b5cad"], domain=[0, 1]), legend=None),
@@ -395,6 +417,12 @@ def matrix_chart(matrix):
     text = base.mark_text(fontSize=14, fontWeight=600).encode(
         text=alt.Text("count:Q", format=","), color=alt.condition("datum.share > 0.5", alt.value("white"), alt.value("#1f2933")))
     return (cells + text).properties(height=230).configure_view(strokeWidth=0)
+
+
+def stat_card(name, big, what, rows):
+    lines = "".join(f'<div class="sv-stat-row"><span>{k}</span><b>{v}</b></div>' for k, v in rows)
+    return (f'<div class="sv-stat"><div class="sv-sub">{name}</div><div class="sv-stat-big">{big}</div>'
+            f'<div class="sv-sub" style="margin-bottom:8px">{what}</div>{lines}</div>')
 
 
 def reference_labels(data, limits):
@@ -413,53 +441,92 @@ def reference_labels(data, limits):
 
 with tab_accuracy:
     results = json.loads((ROOT / "models" / "test_results.json").read_text())
-    st.markdown("#### 1 · Tested on patients the system had never seen")
-    st.markdown('<div class="sv-sub">The early-warning check was trained on real, anonymous ICU records (PhysioNet '
-                'Challenge 2019, hospital A). These results come from patients kept aside for testing, a second '
-                'hospital and a second database. The most important number is how many Critical readings it catches.'
-                '</div>', unsafe_allow_html=True)
+    st.markdown('<div class="sv-sub">Tested on real, anonymous ICU records (PhysioNet Challenge 2019 and eICU) from '
+                'patients the system never saw during training. The labels come from every vital sign, so the '
+                'results show how much each kind of device can really tell about the patient.</div>',
+                unsafe_allow_html=True)
     st.write("")
-    for col, (name, r) in zip(st.columns(3), results["tests"].items()):
-        col.markdown(f'<div class="sv-stat"><div class="sv-sub">{name}</div><div class="sv-stat-big">'
-                     f'{r["recall_critical"]:.0%}</div><div class="sv-sub" style="margin-bottom:8px">of Critical readings '
-                     f'caught</div><div class="sv-stat-row"><span>Alerts that were right</span><b>{r["precision_critical"]:.0%}</b>'
-                     f'</div><div class="sv-stat-row"><span>Overall accuracy</span><b>{r["accuracy"]:.1%}</b></div>'
-                     f'<div class="sv-stat-row"><span>Patients · readings</span><b>{r["patients"]:,} · {r["readings"]:,}</b>'
-                     f'</div></div>', unsafe_allow_html=True)
-    st.write("")
-    pick, explain = st.columns([3, 2], gap="large")
-    with pick:
-        which = st.selectbox("Confusion matrix for", list(results["tests"]))
-        st.altair_chart(matrix_chart(results["tests"][which]["confusion"]), use_container_width=True)
-    with explain:
-        st.markdown("**How to read it**")
-        st.markdown("Each row is what the reading really was; each column is what the system said. Numbers on the "
-                    "diagonal are correct. A **Critical reading called Normal** (bottom-left) would be the dangerous "
-                    "mistake. Overall accuracy is high partly because most readings are Normal, which is why the main "
-                    f"measure is the share of Critical readings caught. Alerts fire at a deterioration risk of "
-                    f"{results['critical_threshold']:.0%} or more, chosen on separate validation patients.")
+    device_view = st.segmented_control("Device", ["⌚ Smartwatch or fitness band", "🏥 Hospital bedside monitor"],
+                                       default="⌚ Smartwatch or fitness band", key="acc_device",
+                                       label_visibility="collapsed") or "⌚ Smartwatch or fitness band"
+
+    if device_view.startswith("⌚"):
+        watch = results["smartwatch"]
+        st.markdown(f"#### Community patients: heart rate and oxygen only")
+        for col, (name, r) in zip(st.columns(3), watch["tests"].items()):
+            col.markdown(stat_card(name, f'{r["recall_critical"]:.0%}', "of Critical hours flagged",
+                                   [("Flags that needed attention", f'{r["flagged_warning_or_critical"]:.0%}'),
+                                    ("Hours flagged (alarm load)", f'{r["hours_flagged"]:.1%}'),
+                                    ("Patients · hours", f'{r["patients"]:,} · {r["readings"]:,}')]),
+                         unsafe_allow_html=True)
+        st.write("")
+        pick, explain = st.columns([3, 2], gap="large")
+        with pick:
+            which = st.selectbox("Confusion matrix for", list(watch["tests"]), key="watch_matrix")
+            st.altair_chart(matrix_chart(watch["tests"][which]["confusion"], ["Not flagged", "Flagged"],
+                                         f"Watch score of {watch['alert_score']} or more"), use_container_width=True)
+        with explain:
+            st.markdown("**What this shows**")
+            st.markdown(f"A watch cannot measure blood pressure or temperature, so it cannot confirm *Critical*. "
+                        f"The system flags **possible deterioration** when heart rate and oxygen together score "
+                        f"{watch['alert_score']} or more NEWS2 points on two readings in a row, and asks the clinician "
+                        "to confirm. It catches about two thirds of Critical hours, and almost every flag is a patient "
+                        "who really needs attention. The rest show mainly in blood pressure or temperature.")
+        with st.expander("Why a score and not a model for watch patients? (measured comparison)"):
+            table = pd.DataFrame(watch["comparison"])
+            table = table[table["test set"] == which].drop(columns="test set")
+            st.dataframe(table, hide_index=True, use_container_width=True, column_config={
+                "recall: Critical": st.column_config.NumberColumn("Critical caught", format="percent"),
+                "precision: Critical": st.column_config.NumberColumn("Flags that were Critical", format="percent"),
+                "flagged Warning or Critical": st.column_config.NumberColumn("Flags needing attention", format="percent"),
+                "hours flagged": st.column_config.NumberColumn("Hours flagged", format="percent")})
+            st.caption("The hospital model given watch values only catches nothing: it relies on blood pressure and "
+                       "temperature. A model trained on watch values was no better than the simple score at the same "
+                       "alarm load, so the simpler, explainable score is used. Source: experiments/watch_model.py.")
+    else:
+        st.markdown("#### Hospital patients: every vital sign")
+        for col, (name, r) in zip(st.columns(3), results["tests"].items()):
+            col.markdown(stat_card(name, f'{r["recall_critical"]:.0%}', "of Critical readings caught",
+                                   [("Alerts that were right", f'{r["precision_critical"]:.0%}'),
+                                    ("Overall accuracy", f'{r["accuracy"]:.1%}'),
+                                    ("Patients · readings", f'{r["patients"]:,} · {r["readings"]:,}')]),
+                         unsafe_allow_html=True)
+        st.write("")
+        pick, explain = st.columns([3, 2], gap="large")
+        with pick:
+            which = st.selectbox("Confusion matrix for", list(results["tests"]), key="full_matrix")
+            st.altair_chart(matrix_chart(results["tests"][which]["confusion"]), use_container_width=True)
+        with explain:
+            st.markdown("**How to read it**")
+            st.markdown("Each row is what the reading really was; each column is what the system said. Numbers on the "
+                        "diagonal are correct. A **Critical reading called Normal** (bottom-left) would be the dangerous "
+                        "mistake. Overall accuracy is high partly because most readings are Normal, which is why the main "
+                        f"measure is the share of Critical readings caught. Alerts fire at a deterioration risk of "
+                        f"{results['critical_threshold']:.0%} or more, chosen on separate validation patients.")
 
     st.divider()
-    st.markdown("#### 2 · Live check on the readings received")
-    st.markdown('<div class="sv-sub">Every reading your patients sent is labelled again with the same scoring rule '
-                'that labelled the training data, and compared with what the system decided at the time.</div>',
-                unsafe_allow_html=True)
+    st.markdown("#### Live check: what your patients' devices sent")
     span = st.segmented_control("Period", ["1 h", "6 h", "24 h"], default="6 h", key="check_range",
                                 label_visibility="collapsed") or "6 h"
-    checked = []
+    received, checked = [], []
     for p in call("GET", "/patients"):
         data = readings(p["id"], int(span.split()[0]))
-        if data.empty:
-            continue
-        data = data[data.status.isin(ORDER)].reset_index(drop=True)
-        data["reference"] = reference_labels(data, call("GET", f"/patients/{p['id']}/thresholds"))
-        checked.append(data)
-    if not checked:
-        st.info("No readings in this period yet.")
-    else:
+        row = {"Patient": p["id"], "Device": f'{DEVICE_ICON[p["device"]]} {LABELS[p["device"]]}'}
+        row.update({VITALS[v][0]: int(data[v].notna().sum()) if not data.empty else 0 for v in VITALS})
+        row["Flags (score 4+)"] = int((data.score.fillna(0) >= 4).sum()) if not data.empty else 0
+        received.append(row)
+        if not data.empty and p["device"] not in WEARABLES:
+            data = data[data.status.isin(ORDER)].reset_index(drop=True)
+            data["reference"] = reference_labels(data, call("GET", f"/patients/{p['id']}/thresholds"))
+            checked.append(data)
+    st.dataframe(pd.DataFrame(received), hide_index=True, use_container_width=True)
+    st.caption("Number of measurements received for each vital sign. A watch sends heart rate every minute but oxygen "
+               "only every 10-30 minutes (more often when it re-checks a low value), and nothing else.")
+    if checked:
         live_data = pd.concat(checked)
         truth, said = live_data.reference, live_data.status
         critical = truth == "Critical"
+        st.markdown("**Hospital patients: the model against the labelling rule**")
         boxes = st.columns(4)
         boxes[0].metric("Readings checked", f"{len(live_data):,}")
         boxes[1].metric("Agreement with the rule", f"{(truth == said).mean():.1%}")
@@ -470,9 +537,9 @@ with tab_accuracy:
         live_matrix = [[int(((truth == t) & (said == s)).sum()) for s in ORDER] for t in ORDER]
         left.altair_chart(matrix_chart(live_matrix), use_container_width=True)
         right.markdown("**Why they can differ**")
-        right.markdown("The system also looks at the trend over the last hours, not just one reading, and uses a "
-                       "lower alert level for Critical on purpose (safety first). On a calm day there may be no "
-                       "Critical readings at all: start the demo emergency to see them appear here.")
+        right.markdown("The model also looks at the trend over the last hours, not just one reading, and uses a "
+                       "lower alert level for Critical on purpose (safety first).")
+
 
 
 # ---------- activity log ----------

@@ -1,19 +1,27 @@
-"""A simulated wearable kit for one MedLink patient, worn 24/7 (R2).
+"""A simulated device for one MedLink patient, worn 24/7 (R2).
 
-What it measures, and how often (like the real devices it stands in for):
-  smartwatch   heart rate + SpO2 every minute, skin temperature every 5 minutes, movement
-  CGM patch    glucose every 5 minutes (diabetic patients only)
-  BP cuff      systolic/diastolic at about 08:00 and 20:00 (every 4 hours for hypertension)
+Most patients are in the community - at home, at work, commuting - wearing only a smartwatch or a
+fitness band (src/devices.py). Those measure heart rate every minute but SpO2 only every 10 or 30
+minutes to save battery, and no blood pressure, temperature or glucose. If a watch sees a worrying
+value it re-checks SpO2 every minute for 15 minutes (adaptive sampling). The watch is taken off for
+half an hour each morning to charge. Hospital ward patients are on a bedside monitor with every
+vital sign (blood pressure and temperature hourly, glucose 4-hourly for diabetic patients).
+
+The patient's body is simulated in full either way (an emergency still changes their blood pressure),
+but the device only reports what it can measure.
 
 Each patient has their own normal values from their conditions (e.g. COPD: SpO2 about 92%,
-hypertension: higher blood pressure) and a daily routine (sleep, walking, exercise).
+hypertension: higher blood pressure) and a daily routine: a worker sleeps, commutes, works and may
+exercise; a retired patient sleeps, rests and goes for walks; an inpatient stays on the ward.
 Deterioration episodes ramp in over 15 minutes. Problems are added on purpose to test R9:
-missing values (dropout), impossible values, a frozen sensor and repeated messages.
+missing values (more when moving, for a watch), impossible values, a frozen sensor and repeated messages.
 """
 import math
 import random
 from dataclasses import dataclass, field
 from datetime import timedelta
+
+from src.devices import DEVICES, RECHECK_HR_ABOVE, RECHECK_MINUTES, RECHECK_SPO2_BELOW, WEARABLES
 
 # How an episode changes the vitals at full strength
 EPISODES = {
@@ -22,6 +30,8 @@ EPISODES = {
     "hypoglycaemia":     {"glucose": -80, "heart_rate": +22},
     "fast arrhythmia":   {"heart_rate": +70, "systolic_bp": -20},
 }
+EXERCISERS = ("P002", "P004", "P010")
+HR_BY_ACTIVITY = {"sleeping": -9, "resting": 0, "working": 4, "walking": 14, "exercise": 55}
 
 
 @dataclass
@@ -29,6 +39,8 @@ class Patient:
     pid: str
     conditions: list
     seed: int = 0
+    device: str = "hospital monitor"
+    routine: str = "inpatient"                      # worker / retired / inpatient
     episodes: list = field(default_factory=list)   # (start, end, kind)
     frozen: tuple = None                            # (start, end) the watch repeats one reading
     rng: random.Random = None
@@ -45,20 +57,33 @@ class Patient:
             "glucose": self.rng.gauss(135, 15) if self.diabetic else None,
         }
         self.hr_noise = 7 if "arrhythmia" in c else 3
-        self.bp_hours = (0, 4, 8, 12, 16, 20) if "hypertension" in c else (8, 20)
-        self.count = 0
+        self.every = DEVICES[self.device]
+        self.watch = self.device in WEARABLES
+        self.recheck_below = 90 if "copd" in c else RECHECK_SPO2_BELOW
+        self.recheck_until = None
         self._last = None
 
     # ---- routine ----
     def activity(self, when):
         h = when.hour + when.minute / 60
+        weekday = when.weekday() < 5
+        if self.routine == "inpatient":
+            return "sleeping" if h < 7 or h >= 22 else "resting"
         if h < 7 or h >= 23:
             return "sleeping"
-        if 18 <= h < 18.5 and self.pid in ("P002", "P004"):
-            return "exercise"
-        if 8 <= h < 9 or 17 <= h < 18:
-            return "walking"
-        return "resting"
+        if self.routine == "worker":
+            if weekday and (8 <= h < 9 or 17.5 <= h < 18.5):
+                return "walking"                       # commuting
+            if weekday and 9 <= h < 17.5:
+                return "working"
+            if 19 <= h < 19.5 and self.pid in EXERCISERS:
+                return "exercise"
+            return "resting"
+        return "walking" if 10 <= h < 11 or 15 <= h < 15.5 else "resting"     # retired
+
+    def charging(self, when):
+        """A smartwatch comes off for half an hour each morning to charge: nothing is measured."""
+        return self.device == "smartwatch" and when.hour == 7 and when.minute < 30
 
     def strength(self, when, kind):
         """0 to 1: how far into an episode of this kind the patient is (ramps in over 15 min)."""
@@ -68,38 +93,61 @@ class Patient:
                 best = max(best, min(1.0, (when - start) / timedelta(minutes=15)))
         return best
 
+    def _due(self, vital, when):
+        """Does the device measure this vital sign at this minute?"""
+        every = self.every[vital]
+        if every is None:
+            return False
+        if vital == "spo2" and self.recheck_until and when <= self.recheck_until:
+            return True                                # adaptive re-check: every minute for a while
+        return (when.hour * 60 + when.minute) % every == 0
+
     # ---- one minute ----
-    def reading(self, when):
-        self.count += 1
+    def body(self, when):
+        """The patient's true vital signs this minute (whatever the device can see)."""
         r, act = self.rng, self.activity(when)
-        hr = self.base["heart_rate"] + r.gauss(0, self.hr_noise)
-        hr += {"sleeping": -9, "walking": 14, "exercise": 55, "resting": 0}[act]
-        spo2 = min(100, self.base["spo2"] + r.gauss(0, 0.7) - (0.8 if act == "sleeping" else 0))
-        values = {"heart_rate": hr, "spo2": spo2, "systolic_bp": None, "diastolic_bp": None,
-                  "temperature": None, "glucose": None}
-        if when.minute % 5 == 0:
-            values["temperature"] = self.base["temperature"] + r.gauss(0, 0.1) + 0.2 * math.sin(when.hour / 24 * 2 * math.pi)
-            if self.diabetic:
-                values["glucose"] = self.base["glucose"] + r.gauss(0, 10) + (30 if 8 <= when.hour <= 9 or 13 <= when.hour <= 14 else 0)
-        if when.hour in self.bp_hours and when.minute == 0:
-            values["systolic_bp"] = self.base["systolic_bp"] + r.gauss(0, 7)
+        values = {"heart_rate": self.base["heart_rate"] + r.gauss(0, self.hr_noise) + HR_BY_ACTIVITY[act],
+                  "spo2": self.base["spo2"] + r.gauss(0, 0.7) - (0.8 if act == "sleeping" else 0),
+                  "systolic_bp": self.base["systolic_bp"] + r.gauss(0, 7),
+                  "temperature": self.base["temperature"] + r.gauss(0, 0.1) + 0.2 * math.sin(when.hour / 24 * 2 * math.pi),
+                  "glucose": (self.base["glucose"] + r.gauss(0, 10) + (30 if 8 <= when.hour <= 9 or 13 <= when.hour <= 14 else 0)
+                              if self.diabetic else None)}
         for kind, change in EPISODES.items():
             s = self.strength(when, kind)
             for vital, delta in change.items():
                 if s and values.get(vital) is not None:
                     values[vital] += s * delta
-                elif s and vital == "systolic_bp" and when.minute % 15 == 0:
-                    values["systolic_bp"] = self.base["systolic_bp"] + s * delta    # a cuff check is triggered
+        values["spo2"] = min(100, values["spo2"])
+        return values, act
+
+    def reading(self, when):
+        """What the device sends this minute, or None while a watch is off charging."""
+        if self.charging(when):
+            return None
+        true, act = self.body(when)
+        r = self.rng
+        values = {v: None for v in ("heart_rate", "spo2", "systolic_bp", "diastolic_bp", "temperature", "glucose")}
+        for vital in ("heart_rate", "spo2", "systolic_bp", "temperature", "glucose"):
+            ill = any(self.strength(when, k) for k in EPISODES)
+            if self._due(vital, when) or (vital == "systolic_bp" and ill and self.every[vital] and when.minute % 15 == 0):
+                values[vital] = true[vital]                     # (a bedside monitor checks BP more often when ill)
         if values["systolic_bp"] is not None:
             values["diastolic_bp"] = 0.6 * values["systolic_bp"] + r.gauss(4, 3)
-        values["spo2"] = min(100, values["spo2"])
+
+        # adaptive re-check: a worrying value makes the watch measure SpO2 every minute for a while
+        if self.watch:
+            low_spo2 = values["spo2"] is not None and values["spo2"] < self.recheck_below
+            fast_hr = values["heart_rate"] > RECHECK_HR_ABOVE and act in ("sleeping", "resting", "working")
+            if low_spo2 or fast_hr:
+                self.recheck_until = when + timedelta(minutes=RECHECK_MINUTES)
 
         # ---- real-world problems (R9) ----
         if self.frozen and self.frozen[0] <= when <= self.frozen[1] and self._last:
             values["heart_rate"], values["spo2"] = self._last
+        moving = act in ("walking", "exercise")
         for vital in ("heart_rate", "spo2"):
-            if r.random() < 0.01:
-                values[vital] = None                                   # dropout: loose strap
+            if values[vital] is not None and r.random() < (0.08 if self.watch and moving else 0.01):
+                values[vital] = None                                   # dropout: loose strap, motion
         if r.random() < 0.002:
             values["heart_rate"] = r.choice([0, 300])                  # impossible: sensor glitch
         if values["heart_rate"] is not None and values["spo2"] is not None:

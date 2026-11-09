@@ -3,7 +3,7 @@
 Read this before the demo. Each section: what the part does, the file, and what your tutor may ask.
 
 ## 1. The journey of one reading
-1. **The watch** measures heart rate and oxygen (SpO2) every minute. (`simulator/wearable.py` pretends to be the watch, CGM and BP cuff.)
+1. **The device.** Most patients are in the community (home, work, out) and wear only a **smartwatch** (heart rate every minute, SpO2 every 10 min) or a **fitness band** (SpO2 every 30 min): no blood pressure, temperature or glucose. When SpO2 looks low or the heart races at rest, the watch **re-checks SpO2 every minute for 15 minutes**. Hospital ward patients have a **bedside monitor** with every vital sign. (`simulator/wearable.py` pretends to be all three; `src/devices.py` says what each measures.)
 2. **The phone** (`edge/gateway.py`) receives it over Bluetooth and:
    - throws away impossible numbers (heart rate 300 = broken sensor, not a patient);
    - ignores a reading it has already seen (Bluetooth sometimes sends twice);
@@ -14,10 +14,11 @@ Read this before the demo. Each section: what the part does, the file, and what 
 3. **The API** (`app/main.py`, `app/monitor.py`) receives the readings and, for each one:
    - stores it with the time it was **measured** (so a late reading goes in the right place);
    - builds the model's inputs from the patient's recent readings (`src/features.py`);
-   - asks the **model** "Normal, Warning or Critical?";
+   - **hospital patients:** asks the **model** "Normal, Warning or Critical?";
+   - **watch patients:** works out the **watch score** (NEWS2 points of heart rate + SpO2). A score of 4 or more on **two readings in a row** raises a "possible deterioration, please confirm" alert. A watch can never say Critical: it cannot see blood pressure or temperature;
    - if Critical, or a clinician's limit is broken, or the phone alarmed → **alert** to that patient's clinician, with the vitals, the time and the reason.
 4. **The dashboard** (`dashboard/app.py`) only talks to the API, using the clinician's log-in. Four pages:
-   - **Patients:** my 3 patients on the left (🟢 Stable, 🟡 Check, 🔴 Alert, ⚪ No signal); click one to see the latest values, any open alert with an Acknowledge button, the charts (shaded band = normal range, dashed red line = this patient's own limit) and their alert limits.
+   - **Patients:** my patients on the left (Dr Khan and Dr Patel: 5 community patients each; Dr Ahmed: 3 ward patients) (🟢 Stable, 🟡 Check, 🔴 Alert, ⚪ No signal); click one to see the latest values, any open alert with an Acknowledge button, the charts (shaded band = normal range, dashed red line = this patient's own limit) and their alert limits.
    - **Alerts:** every alert for my patients, with the reason.
    - **Accuracy:** the test results on patients the model never saw (from `experiments/accuracy_report.py`), confusion matrices, and a **live check**: every reading just received is labelled again with the NEWS2-based rule and compared with what the system decided.
    - **Activity log:** the audit trail.
@@ -41,7 +42,7 @@ Hospitals use **NEWS2**: each vital sign gets 0–3 "danger points" and they are
 I played the same day through three designs while a COPD patient had **no signal for 30 minutes** during an emergency:
 - **Cloud only:** the patient was **never warned**, and 30 readings were lost.
 - **Edge only:** warned quickly and sent very little, but the clinician gets **no history or charts**.
-- **Split (mine):** patient warned after 10 minutes with no signal, nothing lost, full history, 72% fewer radio messages than cloud-only.
+- **Split (mine):** patient warned after 10 minutes with no signal, nothing lost, full history, 76% fewer radio messages than cloud-only.
 
 ## 5. Security and privacy
 - Passwords are stored as **hashes** (scrambled, can't be reversed) – `app/security.py`.
@@ -56,7 +57,7 @@ I played the same day through three designs while a COPD patient had **no signal
 - An alert nobody acknowledges in 10 minutes is shown as **escalated**.
 
 ## 7. Tests (`tests/`, run `pytest`)
-42 automatic tests. The important ones match the test plan: T3 (Critical → alert with ID, vitals, time), T4 (403), T7 (dropout → no false alert), T8 (late reading), T9 (impossible value), T10 (same message twice → one alert), T11 (a limit for one patient only).
+52 automatic tests. The important ones match the test plan: T3 (Critical → alert with ID, vitals, time), T4 (403), T7 (dropout → no false alert), T8 (late reading), T9 (impossible value), T10 (same message twice → one alert), T11 (a limit for one patient only).
 
 ## 8. Containers (`Dockerfile`, `docker-compose.yml`)
 Three services from one image – API, dashboard, simulator – started with `docker compose up --build`. Containers make the system run the same on any computer.

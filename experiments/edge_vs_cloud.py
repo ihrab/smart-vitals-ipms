@@ -1,6 +1,6 @@
 """Output 1, comparison 2: where should decisions happen? Cloud only, edge only, or split (ours).
 
-The same 6-hour day for the 6 demo patients is played through three designs. Two emergencies:
+The same 6-hour day for the demo patients is played through three designs. Two emergencies:
   * P003 (COPD): oxygen falls from minute 120, and P003 has NO SIGNAL from minute 125 to 155
     (e.g. on the Underground)
   * P006: a sepsis-like deterioration from minute 200, with signal
@@ -32,8 +32,8 @@ OFFLINE = {"P003": (125, 155)}
 
 def people():
     out = []
-    for i, (pid, _, conditions, _, _) in enumerate(PATIENTS):
-        p = Patient(pid, conditions, seed=100 + i)
+    for i, (pid, _, conditions, _, _, device, routine) in enumerate(PATIENTS):
+        p = Patient(pid, conditions, seed=100 + i, device=device, routine=routine)
         if pid == "P003":
             p.episodes.append((START + timedelta(minutes=120), START + timedelta(minutes=240), "copd exacerbation"))
         if pid == "P006":
@@ -75,6 +75,8 @@ def run(design):
         when = START + timedelta(minutes=minute)
         for p in team:
             r = p.reading(when)
+            if r is None:                               # a watch off charging sends nothing
+                continue
             up = online(p.pid, minute)
             if design == "cloud":                       # every reading straight to the cloud; nothing kept
                 if up:

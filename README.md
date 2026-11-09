@@ -6,8 +6,8 @@
 **Educational prototype only: not a medical device. No real patient data is used.**
 
 ## What it does
-- **Patients** wear a smartwatch (heart rate, SpO2, temperature, movement), a CGM patch if diabetic, and use a Bluetooth BP cuff. Their phone checks and buffers the readings, warns the patient itself if oxygen falls dangerously **even with no signal**, and sends readings to the cloud.
-- **The cloud API** classifies each reading with a gradient-boosting model trained on open ICU data, keeps every reading and alert per patient, and alerts the assigned clinician with the patient ID, vitals, time and *why*: one alert per episode, escalated if nobody acknowledges it.
+- **Most patients live normal lives** (home, work, out and about) wearing only a **smartwatch or fitness band**: heart rate every minute, SpO2 every 10–30 minutes, re-checked every minute when it looks low. A few are on a **hospital ward** with a bedside monitor (every vital sign). The phone checks and buffers the readings, warns the patient itself if oxygen falls dangerously **even with no signal**, and sends readings to the cloud.
+- **The cloud API** judges each reading with what the device can measure: a gradient-boosting model trained on open ICU data for bedside monitors, and a heart-rate + SpO2 **watch score** for watches (measured: the model sees nothing from watch values alone), keeps every reading and alert per patient, and alerts the assigned clinician with the patient ID, vitals, time and *why*: one alert per episode, escalated if nobody acknowledges it.
 - **Clinicians** log in to a dashboard showing only their own patients: alerts, trend charts, and alert limits they can set for each patient.
 
 ## Architecture
@@ -22,7 +22,7 @@
 | Dashboard | container `dashboard` | `dashboard/app.py` |
 | Model training (offline) | notebooks | `notebooks/`, `src/` |
 
-Key decisions are recorded as ADRs: [model](docs/adr/0001-first-model.md) · [edge/cloud split](docs/adr/0002-edge-cloud-split.md) · [API, storage, containers](docs/adr/0003-api-storage-containers.md) · [alerting and alarm fatigue](docs/adr/0004-alerting-and-alarm-fatigue.md) · [training data](docs/adr/0005-training-data.md).
+Key decisions are recorded as ADRs: [model](docs/adr/0001-first-model.md) · [edge/cloud split](docs/adr/0002-edge-cloud-split.md) · [API, storage, containers](docs/adr/0003-api-storage-containers.md) · [alerting and alarm fatigue](docs/adr/0004-alerting-and-alarm-fatigue.md) · [training data](docs/adr/0005-training-data.md) · [smartwatch patients](docs/adr/0006-smartwatch-patients.md).
 
 ## How the requirements are met
 Each requirement, where it is implemented and the test that proves it: [`docs/requirements-checklist.md`](docs/requirements-checklist.md). Test plan and results: [`docs/test-plan.md`](docs/test-plan.md).
@@ -63,7 +63,7 @@ python -m app.seed                                   # demo clinicians and patie
 uvicorn app.main:app --host 127.0.0.1 --port 8000    # terminal 1: the API
 python -m simulator.run                              # terminal 2: 6 h of history, then live
 streamlit run dashboard/app.py                       # terminal 3: the dashboard
-pytest                                               # 42 automatic tests
+pytest                                               # 52 automatic tests
 ```
 
 **Rebuild the model from the open data**

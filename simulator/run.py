@@ -1,11 +1,11 @@
-"""Run the IoT-style feed: 6 patients, each with a wearable kit and a phone gateway (R2, R9).
+"""Run the IoT-style feed: 13 patients, each with a device and a phone or ward gateway (R2, R9).
 
     python -m simulator.run                      # 6 hours of history, then live: 1 reading/min per patient
     python -m simulator.run --speed 6 --demo     # live 6x faster; P003's emergency starts after 30 ticks
     python -m simulator.run --hours 6 --no-live  # history only
 
 History mode replays the last few hours quickly so the dashboard has trends. It is a calm day: nobody
-deteriorates, but every patient loses signal once (e.g. on the Underground), so the phone buffers and
+deteriorates, but every community patient loses signal once (e.g. on the Underground), so the phone buffers and
 sends the readings late (R9), and the usual sensor problems still happen. Live mode then sends one
 reading per patient per tick. With --demo, one scripted emergency shows the whole alert path.
 """
@@ -44,14 +44,14 @@ def make_sender(stats, retry_chance=0.02):
 
 
 def build_patients(start, hours, seed):
-    """Patients with their routine; in history of 2 h or more, everyone loses signal once."""
+    """Patients with their device and routine; in history of 2 h or more, community patients lose signal once."""
     rng = random.Random(seed)
     minutes = int(hours * 60)
     people = []
-    for i, (pid, _, conditions, _, _) in enumerate(PATIENTS):
-        p = Patient(pid, conditions, seed=seed + i)
+    for i, (pid, _, conditions, _, _, device, routine) in enumerate(PATIENTS):
+        p = Patient(pid, conditions, seed=seed + i, device=device, routine=routine)
         p.offline = p.offline_end = start - timedelta(days=1)          # no signal loss unless set below
-        if minutes >= 120:
+        if minutes >= 120 and p.watch:                                 # the ward network does not drop out
             p.offline = start + timedelta(minutes=rng.randint(20, minutes - 40))
             p.offline_end = p.offline + timedelta(minutes=rng.randint(15, 30))
         people.append(p)
@@ -64,7 +64,9 @@ def history(people, gateways, start, minutes):
         for p in people:
             gw = gateways[p.pid]
             gw.set_online(not (p.offline <= when < p.offline_end))
-            gw.receive(p.reading(when))
+            r = p.reading(when)
+            if r:                                                      # None: the watch is off charging
+                gw.receive(r)
     for gw in gateways.values():
         gw.set_online(True); gw.flush()
 
@@ -84,12 +86,14 @@ def live(people, gateways, speed, demo, ticks):
             if demo is not None and p.pid == "P003":
                 gw.set_online(not (demo + 8 <= tick < demo + 14))     # no signal during the emergency
             r = p.reading(sim)
+            if r is None:
+                continue
             r["measured_at"] = real.isoformat()
             r["message_id"] = f"{p.pid}-live-{real:%Y%m%d%H%M%S}"
             gw.receive(r)
             if gw.local_alarms and gw.local_alarms[-1][0] == r["measured_at"]:
                 print(f"  PHONE ALARM {p.pid}: {gw.local_alarms[-1][1]}{'' if gw.online else '  (no signal: buffered)'}")
-        print(f"live minute {tick}: {len(people)} readings")
+        print(f"live minute {tick}: readings from {len(people)} patients")
         time.sleep(60 / speed)
 
 

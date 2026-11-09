@@ -2,10 +2,15 @@
 
   1. Sensor errors (impossible values) are set aside, never alerted on (R9, test T9).
   2. A message that was already received is ignored, so a resend raises no second alert (T10).
-  3. The model classifies the reading from the patient's recent history (R3), at the time the
-     reading was MEASURED, so a late reading is judged and stored in the right place (T8).
-  4. A Critical reading, a breach of a clinician's threshold for this patient (R10) or a phone
-     (edge) alarm opens an alert for the assigned clinician, with patient ID, vitals and time (R4).
+  3. The reading is judged at the time it was MEASURED, so a late reading is judged and stored in the
+     right place (T8), using what the patient's device can actually measure:
+       * hospital bedside monitor (every vital sign): the model, from the patient's recent history (R3)
+       * smartwatch or fitness band (heart rate + SpO2 only): the watch score - NEWS2 points of the two.
+         Measured in experiments/watch_model.py: the full model catches no Critical readings from watch
+         values alone, and a watch-trained model did no better than this score.
+  4. A Critical reading, a watch score of 4+ on two readings in a row, a breach of a clinician's
+     threshold for this patient (R10) or a phone (edge) alarm opens an alert for the assigned
+     clinician, with patient ID, vitals and time (R4).
   5. Alarm-fatigue control: one alert per episode; further Critical readings in the same episode
      are added to it. A high heart rate while exercising is not an alarm on its own.
 """
@@ -18,6 +23,7 @@ import numpy as np
 import pandas as pd
 
 from src.data_prep import VITALS
+from src.devices import WATCH_ALERT_SCORE, WATCH_CONFIRM_WITHIN_MINUTES, WEARABLES
 from src.features import feature_row, impossible
 from src.news2 import score_table
 
@@ -69,24 +75,39 @@ def thresholds_for(con, patient_id):
     return {col: row[col] for col, _, _ in THRESHOLD_RULES if row[col] is not None}
 
 
-def classify(features, limits):
-    """Model decision, with the patient's own SpO2 target respected (like NEWS2 Scale 2)."""
-    x = features.copy()
+def on_target(table, limits):
+    """SpO2 at or above the patient's own target is not scored as low (like NEWS2 Scale 2)."""
+    x = table.copy()
     if "spo2_low" in limits and x.spo2.notna().all() and float(x.spo2.iloc[0]) >= limits["spo2_low"]:
-        x["spo2"] = 96.0                    # on this patient's agreed target: not scored as low
-    proba = MODEL.predict_proba(x)[0]
+        x["spo2"] = 96.0
+    return x
+
+
+def classify(features, limits):
+    """Model decision (hospital monitor patients), with the patient's own SpO2 target respected."""
+    proba = MODEL.predict_proba(on_target(features, limits))[0]
     status = str(MODEL.classes_[proba.argmax()])
     if proba[CRIT] >= CRITICAL_THRESHOLD:
         status = "Critical"
     return status, float(proba[CRIT])
 
 
-def explain(features, p_critical):
+def watch_judgement(values, limits):
+    """Watch score (NEWS2 points of this reading's heart rate and SpO2) and the reading's status.
+    A watch cannot confirm Critical (no blood pressure or temperature), so the worst is Warning."""
+    row = on_target(pd.DataFrame([{"heart_rate": values["heart_rate"], "spo2": values["spo2"]}], dtype=float), limits)
+    pts = score_table(row).iloc[0]
+    score = int(pts["total"])
+    return score, "Warning" if score >= WATCH_ALERT_SCORE or (pts.drop("total") == 3).any() else "Normal"
+
+
+def explain(features, p_critical=None):
     """Which vital signs drove the decision, in clinical terms (NEWS2 points) plus the model's certainty."""
     pts = score_table(features).iloc[0]
     parts = [f"{NAMES[v]} {features[v].iloc[0]:g} {UNITS[v]} (+{int(pts[v])})"
              for v in NAMES if v in pts and pts[v] > 0 and pd.notna(features[v].iloc[0])]
-    return (", ".join(parts) or "no single vital out of range") + f"; deterioration risk {p_critical:.0%}"
+    risk = "" if p_critical is None else f"; deterioration risk {p_critical:.0%}"
+    return (", ".join(parts) or "no single vital out of range") + risk
 
 
 def breaches(features, limits):
@@ -97,6 +118,15 @@ def breaches(features, limits):
             if (side == "below" and value < limits[col]) or (side == "above" and value > limits[col]):
                 found.append(f"{NAMES[vital]} {value:g} {side} this patient's limit {limits[col]:g}")
     return found
+
+
+def watch_score_before(con, patient_id, measured_at):
+    """Was the patient's previous reading (within a few minutes) also scored 4 or more?"""
+    row = con.execute("SELECT score FROM readings WHERE patient_id = ? AND measured_at < ? AND measured_at >= ? "
+                      "AND score IS NOT NULL ORDER BY measured_at DESC LIMIT 1",
+                      (patient_id, measured_at.isoformat(),
+                       (measured_at - timedelta(minutes=WATCH_CONFIRM_WITHIN_MINUTES)).isoformat())).fetchone()
+    return row is not None and row["score"] >= WATCH_ALERT_SCORE
 
 
 def only_heart_rate(features):
@@ -148,17 +178,27 @@ def ingest(con, message):
     reading_id = cur.lastrowid
 
     features = feature_row(history(con, patient["id"], measured_at), now=pd.Timestamp(measured_at))
+    limits = thresholds_for(con, patient["id"])
+    watch = patient["device"] in WEARABLES
+    score = None
     if features[["heart_rate", "spo2"]].isna().all(axis=None):
         status, p_crit = "Unknown", None                     # sensor dropout: no data, no false alert (T7)
+    elif watch:
+        (score, status), p_crit = watch_judgement(values, limits), None
     else:
-        status, p_crit = classify(features, thresholds_for(con, patient["id"]))
-    con.execute("UPDATE readings SET status = ?, p_critical = ? WHERE id = ?", (status, p_crit, reading_id))
+        status, p_crit = classify(features, limits)
+        score = int(score_table(on_target(pd.DataFrame([values], dtype=float), limits)).total.iloc[0])
+    con.execute("UPDATE readings SET status = ?, p_critical = ?, score = ? WHERE id = ?", (status, p_crit, score, reading_id))
 
     alert_id, reasons, source = None, [], None
-    limits = thresholds_for(con, patient["id"])
     exercising = message.get("activity") == "exercise"
     if status == "Critical" and not (exercising and only_heart_rate(features)):
         reasons.append("Critical: " + explain(features, p_crit)); source = "model"
+    if watch and score is not None and score >= WATCH_ALERT_SCORE and watch_score_before(con, patient["id"], measured_at):
+        now_values = pd.DataFrame([{v: values[v] for v in ("heart_rate", "spo2")}], dtype=float)
+        reasons.append("Possible deterioration (watch only): " + explain(on_target(now_values, limits)) +
+                       " on 2 readings in a row. Blood pressure and temperature are not measured: please confirm")
+        source = "watch score"
     found = breaches(features, limits)
     if found:
         reasons += found; source = source or "clinician threshold"

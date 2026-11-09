@@ -85,5 +85,174 @@
         ]
       ]
     }
+  },
+  "smartwatch": {
+    "alert_score": 4,
+    "tests": {
+      "Unseen patients (hospital A)": {
+        "patients": 800,
+        "readings": 29563,
+        "recall_critical": 0.688,
+        "precision_critical": 0.208,
+        "flagged_warning_or_critical": 0.888,
+        "hours_flagged": 0.0194,
+        "confusion": [
+          [
+            26774,
+            64
+          ],
+          [
+            2162,
+            390
+          ],
+          [
+            54,
+            119
+          ]
+        ]
+      },
+      "Another hospital (hospital B)": {
+        "patients": 4000,
+        "readings": 143418,
+        "recall_critical": 0.647,
+        "precision_critical": 0.146,
+        "flagged_warning_or_critical": 0.868,
+        "hours_flagged": 0.0226,
+        "confusion": [
+          [
+            128942,
+            427
+          ],
+          [
+            10982,
+            2336
+          ],
+          [
+            258,
+            473
+          ]
+        ]
+      },
+      "Another database (eICU)": {
+        "patients": 2374,
+        "readings": 139442,
+        "recall_critical": 0.833,
+        "precision_critical": 0.143,
+        "flagged_warning_or_critical": 0.874,
+        "hours_flagged": 0.0291,
+        "confusion": [
+          [
+            124164,
+            512
+          ],
+          [
+            11104,
+            2963
+          ],
+          [
+            117,
+            582
+          ]
+        ]
+      }
+    },
+    "comparison": [
+      {
+        "test set": "Unseen patients (hospital A)",
+        "approach": "full model, every vital sign (bedside monitor)",
+        "recall: Critical": 0.948,
+        "precision: Critical": 0.816,
+        "flagged Warning or Critical": 1.0,
+        "hours flagged": 0.0068
+      },
+      {
+        "test set": "Unseen patients (hospital A)",
+        "approach": "1. full model, watch values only",
+        "recall: Critical": 0.0,
+        "precision: Critical": 0,
+        "flagged Warning or Critical": 0,
+        "hours flagged": 0.0
+      },
+      {
+        "test set": "Unseen patients (hospital A)",
+        "approach": "2. watch model (trained on watch values)",
+        "recall: Critical": 0.59,
+        "precision: Critical": 0.196,
+        "flagged Warning or Critical": 0.887,
+        "hours flagged": 0.0176
+      },
+      {
+        "test set": "Unseen patients (hospital A)",
+        "approach": "3. watch score >= 4 (chosen)",
+        "recall: Critical": 0.688,
+        "precision: Critical": 0.208,
+        "flagged Warning or Critical": 0.888,
+        "hours flagged": 0.0194
+      },
+      {
+        "test set": "Another hospital (hospital B)",
+        "approach": "full model, every vital sign (bedside monitor)",
+        "recall: Critical": 0.906,
+        "precision: Critical": 0.75,
+        "flagged Warning or Critical": 0.995,
+        "hours flagged": 0.0062
+      },
+      {
+        "test set": "Another hospital (hospital B)",
+        "approach": "1. full model, watch values only",
+        "recall: Critical": 0.0,
+        "precision: Critical": 0,
+        "flagged Warning or Critical": 0,
+        "hours flagged": 0.0
+      },
+      {
+        "test set": "Another hospital (hospital B)",
+        "approach": "2. watch model (trained on watch values)",
+        "recall: Critical": 0.598,
+        "precision: Critical": 0.142,
+        "flagged Warning or Critical": 0.858,
+        "hours flagged": 0.0214
+      },
+      {
+        "test set": "Another hospital (hospital B)",
+        "approach": "3. watch score >= 4 (chosen)",
+        "recall: Critical": 0.647,
+        "precision: Critical": 0.146,
+        "flagged Warning or Critical": 0.868,
+        "hours flagged": 0.0226
+      },
+      {
+        "test set": "Another database (eICU)",
+        "approach": "full model, every vital sign (bedside monitor)",
+        "recall: Critical": 0.953,
+        "precision: Critical": 0.698,
+        "flagged Warning or Critical": 0.999,
+        "hours flagged": 0.0068
+      },
+      {
+        "test set": "Another database (eICU)",
+        "approach": "1. full model, watch values only",
+        "recall: Critical": 0.0,
+        "precision: Critical": 0.0,
+        "flagged Warning or Critical": 1.0,
+        "hours flagged": 0.0
+      },
+      {
+        "test set": "Another database (eICU)",
+        "approach": "2. watch model (trained on watch values)",
+        "recall: Critical": 0.798,
+        "precision: Critical": 0.109,
+        "flagged Warning or Critical": 0.812,
+        "hours flagged": 0.0369
+      },
+      {
+        "test set": "Another database (eICU)",
+        "approach": "3. watch score >= 4 (chosen)",
+        "recall: Critical": 0.833,
+        "precision: Critical": 0.143,
+        "flagged Warning or Critical": 0.874,
+        "hours flagged": 0.0291
+      }
+    ]
   }
 }

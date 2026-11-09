@@ -6,7 +6,7 @@ Every requirement and required output from the assessment brief, in the brief's 
 
 | ID | The brief requires | Where in my system | Test | Done |
 |---|---|---|---|---|
-| R1 | Patients grouped into Low, Medium and High risk, from their condition(s) and history | `src/risk.py` (rule), `app/seed.py` (6 demo patients: one Low, Medium and High risk per clinician), shown on the dashboard | `tests/test_risk.py` | [x] |
+| R1 | Patients grouped into Low, Medium and High risk, from their condition(s) and history | `src/risk.py` (rule), `app/seed.py` (13 demo patients: 10 in the community with a smartwatch or fitness band, 3 on a hospital ward; every clinician has Low, Medium and High risk), shown on the dashboard | `tests/test_risk.py` | [x] |
 | R2 | Sensor readings ingested continuously for each patient through an IoT-style feed (simulation is allowed) | `simulator/` (wearable kit, 24/7) → `edge/gateway.py` (phone) → `POST /ingest` in `app/main.py` | T1 | [x] |
 | R3 | A machine learning model classifies each reading (or sequence of readings) as Normal, Warning or Critical | `models/smart_vitals_model.joblib` (gradient boosting, chosen in `notebooks/02`), used in `app/monitor.py`; features from recent readings in `src/features.py` | T2, `tests/test_model.py`, `tests/test_features.py` | [x] |
 | R4 | A Critical reading triggers an automated alert to the assigned clinician, with patient ID, the vitals and a timestamp | `app/monitor.py` (`ingest`, `raise_alert`), alerts tab of the dashboard | T3 | [x] |

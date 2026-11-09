@@ -16,10 +16,10 @@ Ten minutes, live. Rehearse with a timer at least three times, and **record a ba
 | 1–3 | **Architecture and two key decisions:** split edge/cloud (ADR 2) and the model choice (ADR 1) | `docs/architecture.png`; the edge-vs-cloud table: cloud-only never warned the patient without signal |
 | 3–7 | **Live demo** (data arriving: the green **Live** dot, readings measured seconds ago; every patient Stable) | Patients page |
 | | (a) P003 (COPD) deteriorates **with no signal**: the terminal shows *PHONE ALARM ... no signal: buffered*; when the signal returns, P003 turns red in Dr Khan's list and the alert appears with the reason; acknowledge it | Terminal + Patients page |
-| | (b) Access control: Dr Patel sees only P004-P006 and **not** P003's alert; asking the API for P003 as Dr Patel is refused and shows up in the activity log | Two windows; `/patients/P003` as Dr Patel → 403 |
+| | (b) Devices and access control: P003 wears a smartwatch, so the page shows only heart rate and oxygen, and the alert says *please confirm*; Dr Ahmed's ward patients show every vital sign. Dr Patel sees only P006-P010 and **not** P003's alert; asking the API for P003 as Dr Patel is refused and shows up in the activity log | Two windows; `/patients/P003` as Dr Patel → 403 |
 | | (c) Trends: P003's oxygen falling through the dashed 88% limit, HR rising; dots mark the readings that need attention | Patients page, P003 |
 | | (d) Limits: open "Alert limits for this patient" on P001, raise the SpO2 limit; only P001 is affected; the change appears in the activity log | Patients page + Activity log |
-| | (e) Accuracy: 95% / 91% / 95% of Critical readings caught on three test sets, the confusion matrix, and the live check on the readings just received; mention 42 automatic tests | Accuracy page, `pytest` output |
+| | (e) Accuracy: 95% / 91% / 95% of Critical readings caught on three test sets, the confusion matrix, and the live check on the readings just received; mention 52 automatic tests | Accuracy page, `pytest` output |
 | 7–9 | **Results:** recall for Critical 0.948 / 0.906 / 0.953 on three test sets; the threshold trade-off; fairness; the honest limitation (labels from a rule, ICU vs home) | `figures/confusion_matrices.png`, `figures/threshold_tradeoff.png` |
 | 9–10 | **Ethics and next steps:** UK GDPR and data minimisation (location only in emergencies), SpO2 bias in darker skin, alarm fatigue, not a medical device; next: real home wearable data, per-device keys, PostgreSQL | One slide |
 

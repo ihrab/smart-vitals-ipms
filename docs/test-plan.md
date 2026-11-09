@@ -1,10 +1,10 @@
 # Test plan (Output 4)
 
-Every requirement has at least one test. Automatic tests run with `pytest` (42 passing: `docs/results/test_run.md`). Rows marked **manual** need a screenshot for the report.
+Every requirement has at least one test. Automatic tests run with `pytest` (52 passing: `docs/results/test_run.md`). Rows marked **manual** need a screenshot for the report.
 
 | ID | Requirement | What I do | Expected | Result and evidence | Pass? |
 |---|---|---|---|---|---|
-| T1 | R2 | Send 10 minutes of readings for 10 patients | 100 readings stored | 100 stored (`test_T1_readings_from_ten_patients_are_all_stored`). Simulator: 2,160 readings for 6 patients over 6 h, all stored | ✅ |
+| T1 | R2 | Send 10 minutes of readings for 10 patients | 100 readings stored | 100 stored (`test_T1_readings_from_ten_patients_are_all_stored`). Simulator: 13 patients over 6 h (smartwatch, fitness band and bedside monitor), all stored | ✅ |
 | T2 | R3 | Notebook 02 on unseen patients | Recall for Critical ≥ 0.90 | 0.948 unseen patients, 0.906 other hospital, 0.953 eICU (`docs/results/model_comparison.md`, `external_eicu.md`, `figures/confusion_matrices.png`) | ✅ |
 | T3 | R4 | Send one Critical reading for P001 | One alert to P001's clinician, with patient ID, vitals and timestamp | Alert for Dr Khan only, with vitals, measured time and reason (`test_T3_...`) | ✅ |
 | T4 | R5 | Dr Patel asks for Dr Khan's patient | Refused (HTTP 403) | 403 on patient, readings, alerts and thresholds; 401 with no token or a wrong password (`test_T4_...`) | ✅ |
@@ -27,6 +27,10 @@ Every requirement has at least one test. Automatic tests run with `pytest` (42 p
 | `test_location_only_kept_with_critical_alerts` | Location stored only with a Critical alert, never with readings |
 | `test_every_access_is_audited` | Views and refused access are written to the audit log |
 | `tests/test_gateway.py` (8 tests) | Phone: batching, buffering with no signal, alarm with no signal, one alarm per episode, location only when urgent, red readings sent at once, duplicates and impossible values, frozen sensor |
+| `test_watch_alert_needs_two_worrying_readings_in_a_row`, `test_one_worrying_watch_reading_then_normal_does_not_alert` | Watch patients: an alert needs a watch score of 4+ twice in a row, and says "please confirm" (ADR 6) |
+| `test_watch_patient_is_never_called_critical_without_bp_and_temperature`, `test_each_patient_has_a_device` | A watch reading is judged by the watch score, not the model; every patient has a device |
+| `tests/test_wearable.py` (6 tests) | Each device sends only what it can measure; SpO2 re-checked every minute when low; smartwatch off charging; home/work routine |
+| `experiments/watch_model.py` | What a watch alone can detect: full model vs watch model vs watch score (`docs/results/watch_model.md`) |
 | `tests/test_news2.py` (9 tests) | The labelling rule follows the NEWS2 bands; missing vitals never alert |
 | `tests/test_features.py` (5 tests) | The live system builds the same columns the model was trained on |
 | `experiments/edge_vs_cloud.py` | Edge vs cloud vs split measured on the same day (`docs/results/edge_vs_cloud.md`) |

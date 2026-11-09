@@ -1,6 +1,6 @@
 # Comparing approaches (Output 1, LO1)
 
-Two comparisons, each with my own measurements first. Sources are in `docs/report/references.md`.
+Three comparisons, each with my own measurements first. Sources are in `docs/report/references.md`.
 
 ## Comparison 1: which model?
 
@@ -25,18 +25,36 @@ Trained on 2,560 patients from hospital system A (Challenge 2019); settings chos
 
 ## Comparison 2: where does the processing happen?
 
-The same 6-hour day for 6 patients (2,160 readings) through three designs; P003's COPD emergency starts while P003 has **no signal for 30 minutes**. Source: `experiments/edge_vs_cloud.py`, `docs/results/edge_vs_cloud.md`.
+The same 6-hour day for the 13 demo patients (4,680 readings) through three designs; P003 (smartwatch, COPD) has an emergency while P003 has **no signal for 30 minutes**, and P006 (smartwatch) a sepsis-like deterioration with signal. Source: `experiments/edge_vs_cloud.py`, `docs/results/edge_vs_cloud.md`.
 
 | Criterion | Cloud only | Edge only (phone decides) | **Split (my design)** |
 |---|---|---|---|
-| COPD emergency, no signal: patient warned | **never** | after 12 min | **after 10 min** |
+| COPD emergency, no signal: patient warned | **never** | after 13 min | **after 12 min** |
 | Same: clinician alerted | 35 min (when signal returns) | 35 min | 35 min |
-| Sepsis-like, with signal: clinician alerted | **17 min** | 25 min | **17 min** |
+| Sepsis-like (watch only), with signal: clinician alerted | **13 min** | **never** | **13 min** |
 | Readings lost when the signal drops (R9) | **30** | 0 | **0** |
-| Radio messages from the phones (battery, energy) | 2,130 | **149** | 589 (−72% vs cloud) |
-| Raw readings in the cloud (privacy cost; trends for the dashboard, R8) | 2,130 | **0: no trends, no history** | 2,160 |
+| Radio messages from the phones (battery, energy) | 4,650 | **313** | 1,098 (−76% vs cloud) |
+| Raw readings in the cloud (privacy cost; trends for the dashboard, R8) | 4,650 | **0: no trends, no history** | 4,680 |
 | Ease of updating the model | Easy: one place | Hard: every phone | Easy for the model; the phone rule changes rarely |
 
-**Decision and justification.** The split design is the only one that warns the patient with no signal **and** gives the clinician full history and trends (R6, R8). Cloud-only is simplest but silent exactly when it matters most and loses readings. Edge-only is the most private and the most economical, but its simple rule was 8 minutes slower for the sepsis-like case (it cannot use trends), it gives clinicians no history and it puts the model on every phone. I keep the cloud model for decisions that need history and the phone for one urgent, simple rule.
+**Decision and justification.** The split design is the only one that warns the patient with no signal **and** gives the clinician full history and trends (R6, R8). Cloud-only is simplest but silent exactly when it matters most and loses readings. Edge-only is the most private and the most economical, but it never alerted the clinician about the sepsis-like patient (from a watch, one reading never scores Critical on the phone's rule; the cloud's watch score caught two worrying readings in a row), it gives clinicians no history and it puts the model on every phone. I keep the cloud model for decisions that need history and the phone for one urgent, simple rule.
 
 **What I would change next.** In the split design the phone did not warn the sepsis-like patient themself (its urgent rule only covers low oxygen): a Warning-level notification on the phone when two vitals are red, or prompting a cuff check when HR and temperature rise, would close that gap.
+
+## Comparison 3: how to decide for patients who only wear a watch?
+
+Most MedLink patients wear only a smartwatch or fitness band: heart rate and SpO2, no blood pressure, temperature or glucose. Same test patients and labels as comparison 1 (the labels use **all** vital signs, so this measures what a watch can really see). *Hours flagged* is the alarm load. Source: `experiments/watch_model.py`, `docs/results/watch_model.md`.
+
+| Unseen patients (A) | Critical hours caught | Flags that were Critical | Flags that needed attention | Hours flagged |
+|---|---|---|---|---|
+| Full model, every vital sign (bedside monitor), for reference | 0.948 | 0.816 | 1.000 | 0.7% |
+| 1. Full model, watch values only | **0.000** | – | – | 0% |
+| 2. Watch model (gradient boosting on watch values, same alarm load) | 0.590 | 0.196 | 0.887 | 1.8% |
+| **3. Watch score ≥ 4 (chosen)** | **0.688** | **0.208** | **0.888** | 1.9% |
+
+The watch score also beat the watch model on hospital B (0.647 vs 0.598) and eICU (0.833 vs 0.798).
+
+**Decision and justification.** The full model must not be used for watch patients: given watch values only it catches nothing, because it relies on blood pressure and temperature. A model trained on watch values does no better than the simple watch score at the same alarm load, so the score is used: it needs no training, every alert is explained in NEWS2 points, and it runs anywhere. Because a watch cannot confirm Critical, the alert is "possible deterioration, please confirm" and needs **two** worrying readings in a row (the watch re-checks SpO2 every minute after a low value, so a real emergency is confirmed within minutes).
+
+**Limits.** A watch alone misses about a third of Critical hours (deterioration that shows mainly in blood pressure or temperature, e.g. early sepsis). Recommendation: a Bluetooth BP cuff or thermometer for high-risk patients, used when the system asks for a check.
+
