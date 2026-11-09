@@ -108,11 +108,11 @@ with tab_patient:
         shown = [v for v in VITALS.values() if v in set(long.vital)]
         for vital in shown:
             part = long[long.vital == vital]
-            line = alt.Chart(part).mark_line(color="#455a64").encode(x=alt.X("time:T", title=None), y=alt.Y("value:Q", title=vital, scale=alt.Scale(zero=False)))
+            line = alt.Chart(part).mark_line(color="#455a64").encode(x=alt.X("time:T", title=None, axis=alt.Axis(format="%H:%M")), y=alt.Y("value:Q", title=vital, scale=alt.Scale(zero=False)))
             dots = alt.Chart(part[part.status.isin(["Warning", "Critical"])]).mark_circle(size=45).encode(
                 x="time:T", y="value:Q",
                 color=alt.Color("status:N", scale=alt.Scale(domain=list(COLOURS), range=list(COLOURS.values()))),
-                tooltip=["time:T", "value:Q", "status:N", "activity:N"])
+                tooltip=[alt.Tooltip("time:T", format="%d %b %H:%M"), "value:Q", "status:N", "activity:N"])
             st.altair_chart((line + dots).properties(height=150), use_container_width=True)
         errors = data[data.sensor_error.notna()]
         st.caption(f"{len(data)} readings · {int((data.status == 'Unknown').sum())} with no usable vitals (dropout) · "

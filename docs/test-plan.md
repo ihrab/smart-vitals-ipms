@@ -9,7 +9,7 @@ Every requirement has at least one test. Automatic tests run with `pytest` (42 p
 | T3 | R4 | Send one Critical reading for P001 | One alert to P001's clinician, with patient ID, vitals and timestamp | Alert for Dr Khan only, with vitals, measured time and reason (`test_T3_...`) | ✅ |
 | T4 | R5 | Dr Patel asks for Dr Khan's patient | Refused (HTTP 403) | 403 on patient, readings, alerts and thresholds; 401 with no token or a wrong password (`test_T4_...`) | ✅ |
 | T5 | R6 | Send P001's readings out of order, then ask for history | All readings in time order | In measured-time order (`test_T5_...`) | ✅ |
-| T6 | R8 | Open P003 on the dashboard (**manual**) | Trend chart of each vital sign | Charts for HR, SpO2, BP, temperature with Warning/Critical marked. Screenshot: `docs/results/screenshots/trends.png` (to add) | ✅ |
+| T6 | R8 | Open P003 on the dashboard (**manual**) | Trend chart of each vital sign | Charts for HR, SpO2, BP, temperature with Warning/Critical marked. Screenshot: `docs/results/screenshots/T6_trends_P003.png` (P003's COPD episode: HR and temperature up, SpO2 down to ~84%, Warning readings marked) | ✅ |
 | T7 | R9 | A reading with every vital missing (sensor dropout) | No crash, no false alert | Status "Unknown", no alert (`test_T7_...`) | ✅ |
 | T8 | R9 | A Critical reading arrives 5 minutes late | Stored in the right time order, no duplicate alert | Stored before the earlier-arriving one; one alert (`test_T8_...`) | ✅ |
 | T9 | R9 | Heart rate 250 arrives | Flagged as a sensor error, no Critical alert | `sensor_error = heart_rate=250.0`, no alert (`test_T9_...`); phone also sets it aside (`test_duplicate_and_impossible_values`) | ✅ |
