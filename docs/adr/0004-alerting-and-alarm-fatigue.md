@@ -21,7 +21,7 @@ In `app/monitor.py`:
 - **Sources:** model, clinician threshold, or the phone's own urgent alarm (edge).
 
 ## Evidence
-`tests/test_api.py`: five Critical readings in a row give one alert with `readings_in_episode = 5`, and a new episode two hours later gives a second alert; escalation after 10 minutes; acknowledgement only by the assigned clinician (403 otherwise); a limit for P001 changes alerts for P001 but not P002 (T11); a COPD patient at 89% SpO2 with an 88% target stays Normal. In the 6-hour simulation, 4,320 readings produced 4 alerts.
+`tests/test_api.py`: five Critical readings in a row give one alert with `readings_in_episode = 5`, and a new episode two hours later gives a second alert; escalation after 10 minutes; acknowledgement only by the assigned clinician (403 otherwise); a limit for P001 changes alerts for P001 but not P002 (T11); a COPD patient at 89% SpO2 with an 88% target stays Normal. In the 6-hour simulation (12 patients), 4,320 readings - 34 of them Critical - produced 6 alerts: 3 from clinicians' limits (COPD oxygen), 2 from the model (a sepsis-like episode) and 1 frozen-sensor alarm from a phone. Without episodes, the same day would have produced dozens of alerts.
 
 ## Consequences
 - **Better:** each deterioration produces one actionable, explained alert; patients with a different normal stop raising constant warnings.
