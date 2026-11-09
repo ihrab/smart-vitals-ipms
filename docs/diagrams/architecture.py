@@ -1,78 +1,87 @@
-"""Draw the Smart Vitals architecture diagram -> docs/architecture.png"""
+"""Draw the Smart Vitals architecture diagram.
+
+Run from the project folder:  python docs/diagrams/architecture.py docs/architecture.png
+"""
 import sys
+
 import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 from matplotlib.patches import FancyBboxPatch
 
-out = sys.argv[1]
-fig, ax = plt.subplots(figsize=(13, 6.2), dpi=160)
-ax.set_xlim(0, 136); ax.set_ylim(0, 62); ax.axis("off")
+out = sys.argv[1] if len(sys.argv) > 1 else "docs/architecture.png"
+fig, ax = plt.subplots(figsize=(14, 7.6), dpi=160)
+ax.set_xlim(0, 140); ax.set_ylim(0, 76); ax.axis("off")
 
 INK, MUTED = "#1f2933", "#52606d"
-EDGE_C, CLOUD_C, DEV_C, USER_C = "#e3f2fd", "#e8f5e9", "#fff8e1", "#f3e5f5"
+DEV, EDGE, CLOUD, USER, TRAIN = "#f9a825", "#1e88e5", "#43a047", "#8e24aa", "#6d4c41"
 
 
-def box(x, y, w, h, title, lines, fill, border):
+def box(x, y, w, h, title, lines, border, fill):
     ax.add_patch(FancyBboxPatch((x, y), w, h, boxstyle="round,pad=0.4,rounding_size=1.2",
                                 fc=fill, ec=border, lw=1.6))
-    ax.text(x + w / 2, y + h - 2.6, title, ha="center", va="top", fontsize=10.5,
+    ax.text(x + w / 2, y + h - 2.4, title, ha="center", va="top", fontsize=10.2,
             fontweight="bold", color=INK)
-    ax.text(x + w / 2, y + h - 7.2, "\n".join(lines), ha="center", va="top",
-            fontsize=8.3, color=MUTED, linespacing=1.45)
+    ax.text(x + w / 2, y + h - 7.4, "\n".join(lines), ha="center", va="top",
+            fontsize=8.1, color=MUTED, linespacing=1.45)
 
 
-def arrow(x1, y1, x2, y2, label, dy=1.6, both=False):
+def arrow(x1, y1, x2, y2, label="", both=False, dx=0, dy=1.4, style="-"):
     ax.annotate("", xy=(x2, y2), xytext=(x1, y1),
-                arrowprops=dict(arrowstyle="<|-|>" if both else "-|>", color=INK, lw=1.4))
-    ax.text((x1 + x2) / 2, (y1 + y2) / 2 + dy, label, ha="center", va="bottom",
-            fontsize=7.6, color=INK, style="italic")
+                arrowprops=dict(arrowstyle="<|-|>" if both else "-|>", color=INK, lw=1.4, ls=style))
+    if label:
+        ax.text((x1 + x2) / 2 + dx, (y1 + y2) / 2 + dy, label, ha="center", va="bottom",
+                fontsize=7.6, color=INK, style="italic")
 
 
-# layer bands
-for x, w, name, c in [(1, 21, "DEVICE", "#f9a825"), (27, 22, "EDGE", "#1e88e5"),
-                      (55, 62, "CLOUD  (Docker Compose)", "#43a047"), (121, 13, "USER", "#8e24aa")]:
-    ax.text(x + w / 2, 60, name, ha="center", fontsize=9, fontweight="bold", color=c)
+# layer headings
+for x, w, name, c in [(1, 22, "DEVICE  (worn 24/7)", DEV), (27, 24, "EDGE  (carried everywhere)", EDGE),
+                      (56, 64, "CLOUD  (Docker Compose)", CLOUD), (124, 15, "USER", USER)]:
+    ax.text(x + w / 2, 74, name, ha="center", fontsize=9, fontweight="bold", color=c)
 
-# containers boundary
-ax.add_patch(FancyBboxPatch((55, 4), 62, 53, boxstyle="round,pad=0.3,rounding_size=1.5",
-                            fc="none", ec="#43a047", lw=1.2, ls="--"))
+ax.add_patch(FancyBboxPatch((56, 22), 64, 49, boxstyle="round,pad=0.3,rounding_size=1.5",
+                            fc="none", ec=CLOUD, lw=1.2, ls="--"))
 
-box(2, 30, 19, 22, "Wearable\n(simulated)",
-    ["1 reading / minute", "HR, SpO2, BP,", "temperature,", "glucose (diabetic)",
-     "", "Simulator container", "adds dropouts, delays,", "glitches, duplicates"], DEV_C, "#f9a825")
+box(1.5, 38, 21.5, 31, "Wearable kit\n(simulated)",
+    ["Smartwatch: HR, SpO2,", "skin temp, movement", "– every minute", "",
+     "CGM patch: glucose", "(diabetic) – every 5 min", "", "BP cuff: 2–4× a day"], DEV, "#fff8e1")
 
-box(27, 26, 22, 30, "Phone gateway",
-    ["• range check", "  (impossible values)", "• de-duplicate", "• buffer when offline",
-     "• urgent SpO2 rule", "  → local alarm", "", "works with no internet"], EDGE_C, "#1e88e5")
+box(27.5, 34, 23.5, 35, "Phone app gateway",
+    ["• range check, de-duplicate", "• buffer when no signal", "• urgent SpO2 rule →",
+     "  alarm even offline", "• activity context", "  (exercise ≠ alarm)", "• GPS added only to", "  Critical alerts"],
+    EDGE, "#e3f2fd")
 
-box(58, 26, 24, 30, "API service\n(FastAPI)",
+box(59, 40, 25, 29, "API service\n(FastAPI)",
     ["receive → clean →", "classify (ML model)", "→ store → alert", "",
-     "• login + access check", "• one alert per episode", "• explain each alert"], CLOUD_C, "#43a047")
+     "• login + access check", "• one alert per episode", "• explain each alert"], CLOUD, "#e8f5e9")
 
-box(58, 6, 24, 15, "Database (SQLite)",
-    ["patients · clinicians", "readings · alerts", "thresholds · audit log"], CLOUD_C, "#43a047")
-
-box(91, 26, 24, 30, "Clinician dashboard\n(Streamlit)",
+box(92, 40, 25, 29, "Clinician dashboard\n(Streamlit)",
     ["• log in", "• only my patients", "• vital-sign trends", "• alerts + acknowledge",
-     "• per-patient thresholds"], CLOUD_C, "#43a047")
+     "• per-patient thresholds"], CLOUD, "#e8f5e9")
 
-box(91, 6, 24, 15, "Trained model\n(loaded by the API)",
-    ["random forest pipeline", "(compared with logistic", "regression + baseline)"], CLOUD_C, "#43a047")
+box(59, 24, 25, 12.5, "Database (SQLite)",
+    ["patients · clinicians · readings", "alerts · thresholds · audit log"], CLOUD, "#e8f5e9")
 
-box(122, 30, 12, 22, "Clinician", ["sees and acts", "on alerts", "", "decides,", "not the model"],
-    USER_C, "#8e24aa")
+box(92, 24, 25, 12.5, "Trained model",
+    ["loaded by the API", "(chosen after comparing models)"], CLOUD, "#e8f5e9")
 
-arrow(21.6, 41, 26.4, 41, "Bluetooth")
-arrow(49.6, 41, 57.4, 41, "HTTPS (JSON)")
-arrow(82.6, 41, 90.4, 41, "REST API", both=True)
-arrow(70, 25.4, 70, 21.6, "", both=True)
-ax.text(71.2, 23.0, "read / write", fontsize=7.6, color=INK, style="italic")
-arrow(90.4, 20, 82.6, 27, "")
-arrow(115.6, 41, 121.4, 41, "alerts")
-ax.text(68, 0.6, "Smart Vitals IPMS – edge/cloud split. Data is simulated: no real patient data at any stage (R7).",
-        ha="center", fontsize=8.5, color=MUTED)
+box(124.5, 40, 14, 25, "Clinician", ["sees and acts", "on alerts", "", "decides,", "not the model"],
+    USER, "#f3e5f5")
+
+box(1.5, 2, 115.5, 16, "Offline model training  (not part of the live system)",
+    ["Open, de-identified datasets: PhysioNet Challenge 2019 (8,000 ICU patients, CC BY 4.0) + eICU Demo (2,520 stays, ODbL)",
+     "→ NEWS2-based labels (Normal / Warning / Critical) → train and compare models, tested on unseen patients and another hospital",
+     "→ saved model.  Raw data never leaves data/raw/ and is not committed to GitHub."], TRAIN, "#efebe9")
+
+arrow(23.4, 53, 27.1, 53, "Bluetooth\nLE", dy=1.0)
+arrow(51.4, 53, 58.6, 53, "HTTPS (JSON)\n4G / 5G / Wi-Fi", dy=1.0)
+arrow(84.4, 53, 91.6, 53, "REST API", both=True)
+arrow(71.5, 39.6, 71.5, 36.9, both=True)
+arrow(91.6, 33, 84.4, 41)
+arrow(117.4, 53, 124.1, 53, "alerts")
+arrow(104.5, 18.4, 104.5, 23.6, "", style="--")
+ax.text(106, 20.2, "saved model", fontsize=7.4, color=INK, style="italic")
+
 plt.tight_layout()
 plt.savefig(out, bbox_inches="tight", facecolor="white")
 print("saved", out)
-

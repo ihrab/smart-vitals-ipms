@@ -6,3 +6,7 @@ venv/
 .env
 data/private/
 *.log
+
+# Raw open datasets (PhysioNet) - large, licensed: download with scripts/download_data.py
+data/raw/
+*.zip
