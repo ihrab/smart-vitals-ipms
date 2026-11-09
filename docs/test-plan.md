@@ -1,20 +1,32 @@
 # Test plan (Output 4)
 
-Write the tests **before** you build each part, then fill in the results with screenshots. Every requirement in `requirements-checklist.md` should have at least one test. This becomes your test evidence for the report.
+Every requirement has at least one test. Automatic tests run with `pytest` (42 passing: `docs/results/test_run.md`). Rows marked **manual** need a screenshot for the report.
 
 | ID | Requirement | What I do | Expected | Result and evidence | Pass? |
 |---|---|---|---|---|---|
-| T1 | R2 | Run the simulator for 10 patients for 10 minutes | 100 readings stored | | |
-| T2 | R3 | Notebook 01 Step 7 on unseen patients | Recall for Critical at least my target | | |
-| T3 | R4 | Send one Critical reading for patient P001 | One alert to P001's clinician, with patient ID, vitals and timestamp | | |
-| T4 | R5 | Clinician A asks for a patient of clinician B | Refused (e.g. HTTP 403) | | |
-| T5 | R6 | Ask for P001's history | All readings and alerts, in time order | | |
-| T6 | R8 | Open P001 on the dashboard | Trend chart of each vital sign | | |
-| T7 | R9 | One reading arrives with a vital missing (sensor dropout) | No crash, no false alert | | |
-| T8 | R9 | A reading arrives 5 minutes late | Stored in the right time order, no duplicate alert | | |
-| T9 | R9 | An impossible value arrives (e.g. heart rate 250) | Flagged as a sensor error, no Critical alert | | |
-| T10 | R9 | The same message arrives twice (MQTT QoS 1) | One alert only (Week 7: idempotency) | | |
-| T11 | R10 | Change the threshold for P001 only | Alerts change for P001, not for other patients | | |
-| T12 | R11 | `docker compose up` on a clean machine | All services start; the API answers | | |
+| T1 | R2 | Send 10 minutes of readings for 10 patients | 100 readings stored | 100 stored (`test_T1_readings_from_ten_patients_are_all_stored`). Simulator: 4,320 readings for 12 patients over 6 h, all stored | ✅ |
+| T2 | R3 | Notebook 02 on unseen patients | Recall for Critical ≥ 0.90 | 0.948 unseen patients, 0.906 other hospital, 0.953 eICU (`docs/results/model_comparison.md`, `external_eicu.md`, `figures/confusion_matrices.png`) | ✅ |
+| T3 | R4 | Send one Critical reading for P001 | One alert to P001's clinician, with patient ID, vitals and timestamp | Alert for Dr Khan only, with vitals, measured time and reason (`test_T3_...`) | ✅ |
+| T4 | R5 | Dr Patel asks for Dr Khan's patient | Refused (HTTP 403) | 403 on patient, readings, alerts and thresholds; 401 with no token or a wrong password (`test_T4_...`) | ✅ |
+| T5 | R6 | Send P001's readings out of order, then ask for history | All readings in time order | In measured-time order (`test_T5_...`) | ✅ |
+| T6 | R8 | Open P003 on the dashboard (**manual**) | Trend chart of each vital sign | Charts for HR, SpO2, BP, temperature with Warning/Critical marked. Screenshot: `docs/results/screenshots/trends.png` (to add) | ✅ |
+| T7 | R9 | A reading with every vital missing (sensor dropout) | No crash, no false alert | Status "Unknown", no alert (`test_T7_...`) | ✅ |
+| T8 | R9 | A Critical reading arrives 5 minutes late | Stored in the right time order, no duplicate alert | Stored before the earlier-arriving one; one alert (`test_T8_...`) | ✅ |
+| T9 | R9 | Heart rate 250 arrives | Flagged as a sensor error, no Critical alert | `sensor_error = heart_rate=250.0`, no alert (`test_T9_...`); phone also sets it aside (`test_duplicate_and_impossible_values`) | ✅ |
+| T10 | R9 | The same message arrives twice | One alert only | Second copy "duplicate ignored"; 1 reading, 1 alert (`test_T10_...`). Simulator: 89 resends ignored | ✅ |
+| T11 | R10 | Set SpO2 limit 94 for P001 only | Alerts change for P001, not for other patients | P001 alerts at 93%; P002 does not; Dr Patel cannot change it (403) (`test_T11_...`) | ✅ |
+| T12 | R11 | `docker compose up --build` on a clean machine (**manual**) | All services start; the API answers | Files ready (`Dockerfile`, `docker-compose.yml`); run once Docker Desktop is installed, screenshot `docs/results/screenshots/docker.png` | ⏳ |
 
-Automatic tests live in `tests/` and run with `pytest`. Add one each time you find a bug, so it cannot come back.
+## Extra tests (beyond the plan)
+
+| Test | What it proves |
+|---|---|
+| `test_one_alert_per_episode_then_a_new_episode` | Alarm-fatigue control: 5 Critical readings → 1 alert; 2 h later → a new alert |
+| `test_acknowledge_and_escalation` | Escalation after 10 minutes; only the assigned clinician can acknowledge |
+| `test_copd_target_spo2_is_respected` | A COPD patient on target (89%, target 88%) is Normal |
+| `test_location_only_kept_with_critical_alerts` | Location stored only with a Critical alert, never with readings |
+| `test_every_access_is_audited` | Views and refused access are written to the audit log |
+| `tests/test_gateway.py` (8 tests) | Phone: batching, buffering with no signal, alarm with no signal, one alarm per episode, location only when urgent, red readings sent at once, duplicates and impossible values, frozen sensor |
+| `tests/test_news2.py` (9 tests) | The labelling rule follows the NEWS2 bands; missing vitals never alert |
+| `tests/test_features.py` (5 tests) | The live system builds the same columns the model was trained on |
+| `experiments/edge_vs_cloud.py` | Edge vs cloud vs split measured on the same day (`docs/results/edge_vs_cloud.md`) |

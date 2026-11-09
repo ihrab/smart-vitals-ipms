@@ -1,30 +1,30 @@
 # Requirements checklist
 
-Every requirement and required output from the assessment brief, in the brief's own order. Fill in the last three columns as you build: by the deadline every row should point to working code and to a test. The wording here is a summary: **the brief is the authority.**
+Every requirement and required output from the assessment brief, in the brief's order. The wording is a summary: **the brief is the authority.** Test IDs refer to `docs/test-plan.md`; all automatic tests are in `tests/` (42 passing, `docs/results/test_run.md`).
 
 ## The system (rules and requirements)
 
-| ID | The brief requires | Where in my system | Test (from `test-plan.md`) | Done |
+| ID | The brief requires | Where in my system | Test | Done |
 |---|---|---|---|---|
-| R1 | Patients grouped into Low, Medium and High risk, from their condition(s) and history | | | [ ] |
-| R2 | Sensor readings ingested continuously for each patient through an IoT-style feed (simulation is allowed) | | | [ ] |
-| R3 | A machine learning model classifies each reading (or sequence of readings) as Normal, Warning or Critical | | | [ ] |
-| R4 | A Critical reading triggers an automated alert to the assigned clinician, with patient ID, the vitals and a timestamp | | | [ ] |
-| R5 | Data stored securely and access-controlled: clinicians see only their own patients; a patient view (if built) shows only that patient | | | [ ] |
-| R6 | A history of readings and alerts is kept for each patient, for trends over time | | | [ ] |
-| R7 | Data protection and confidentiality respected (e.g. UK GDPR); no real patient data at any stage | | | [ ] |
-| R8 | Vital-sign trends shown over time (dashboard charts) | | | [ ] |
-| R9 | Missing, delayed or anomalous readings handled gracefully, without false or missing alerts | | | [ ] |
-| R10 | An admin or clinician view to set alert thresholds for each patient | | | [ ] |
-| R11 | An architecture that uses emerging-technology principles (edge/cloud split, APIs, microservices, containers), with choices justified | | | [ ] |
+| R1 | Patients grouped into Low, Medium and High risk, from their condition(s) and history | `src/risk.py` (rule), `app/seed.py` (12 demo patients), shown on the dashboard | `tests/test_risk.py` | [x] |
+| R2 | Sensor readings ingested continuously for each patient through an IoT-style feed (simulation is allowed) | `simulator/` (wearable kit, 24/7) → `edge/gateway.py` (phone) → `POST /ingest` in `app/main.py` | T1 | [x] |
+| R3 | A machine learning model classifies each reading (or sequence of readings) as Normal, Warning or Critical | `models/smart_vitals_model.joblib` (gradient boosting, chosen in `notebooks/02`), used in `app/monitor.py`; features from recent readings in `src/features.py` | T2, `tests/test_model.py`, `tests/test_features.py` | [x] |
+| R4 | A Critical reading triggers an automated alert to the assigned clinician, with patient ID, the vitals and a timestamp | `app/monitor.py` (`ingest`, `raise_alert`), alerts tab of the dashboard | T3 | [x] |
+| R5 | Data stored securely and access-controlled: clinicians see only their own patients | Log-in with hashed passwords and expiring tokens (`app/security.py`); every patient endpoint checks ownership (`own_patient`, HTTP 403); dashboard uses only the API | T4 | [x] |
+| R6 | A history of readings and alerts is kept for each patient, for trends over time | SQLite `readings` and `alerts` tables (`app/db.py`), by measured time; `/patients/{id}/readings` and `/alerts` | T5, T8 | [x] |
+| R7 | Data protection and confidentiality respected (e.g. UK GDPR); no real patient data at any stage | Open de-identified datasets only (licences in `data/DATA_CARD.md`), raw data never committed; pseudonymous IDs; location only with urgent alerts; audit log; secrets in `.env` | `test_location_only_kept_with_critical_alerts`, `test_every_access_is_audited` | [x] |
+| R8 | Vital-sign trends shown over time (dashboard charts) | `dashboard/app.py`, "Patient trends" tab: a chart per vital, Warning/Critical marked | T6 | [x] |
+| R9 | Missing, delayed or anomalous readings handled gracefully, without false or missing alerts | Phone: impossible values, duplicates, buffering, frozen sensor (`edge/gateway.py`); API: dropouts → "Unknown", late readings by measured time, duplicates by message ID, sensor errors never alert; model handles missing values | T7, T8, T9, T10, `tests/test_gateway.py` | [x] |
+| R10 | An admin or clinician view to set alert thresholds for each patient | "Alert thresholds" tab → `PUT /patients/{id}/thresholds`; SpO2 target respected by the model (like NEWS2 Scale 2); changes audited | T11, `test_copd_target_spo2_is_respected` | [x] |
+| R11 | An architecture that uses emerging-technology principles (edge/cloud split, APIs, microservices, containers), with choices justified | Edge (phone) + cloud (API, model, DB, dashboard), REST API, three Docker services (`docker-compose.yml`); ADRs 2 and 3; measured in `experiments/edge_vs_cloud.py` | T12 | [x] (T12 needs Docker Desktop on the demo laptop) |
 
 ## What you hand in (required outputs)
 
 | ID | The brief requires | Outcome | Where | Done |
 |---|---|---|---|---|
-| Output 1 | A critical evaluation of at least two approaches (e.g. model types, or edge versus cloud), justifying your choice | LO1 | `docs/approaches.md`, report | [ ] |
-| Output 2 | A working IPMS: IoT-style ingestion, a trained and evaluated model, a clinician dashboard, in an appropriate architecture | LO2 | repository, demo | [ ] |
-| Output 3 | The ethical, security, privacy, sustainability and societal implications, and how your design addresses them | LO3 | `docs/ethics-security-checklist.md`, report | [ ] |
-| Output 4 | Thorough testing, including model metrics (accuracy, precision, recall, F1, confusion matrix), with screenshots and test cases | | `docs/test-plan.md`, `docs/results/` | [ ] |
-| Output 5 | A professional technical report with Harvard referencing: design, data and model decisions, assumptions, testing, limitations | LO3, LO4 | `docs/report/` | [ ] |
-| Output 6 | A 10-minute presentation and demonstration of your working system | LO4 | `docs/report/presentation-plan.md` | [ ] |
+| Output 1 | A critical evaluation of at least two approaches, justifying the choice | LO1 | `docs/approaches.md` (models; edge vs cloud vs split), ADRs 1, 2, 5 | [x] |
+| Output 2 | A working IPMS: IoT-style ingestion, a trained and evaluated model, a clinician dashboard, in an appropriate architecture | LO2 | repository, demo (`docs/report/presentation-plan.md`) | [x] |
+| Output 3 | The ethical, security, privacy, sustainability and societal implications, and how the design addresses them | LO3 | `docs/ethics-security-checklist.md` (with threat model) | [x] |
+| Output 4 | Thorough testing, including model metrics (accuracy, precision, recall, F1, confusion matrix), with screenshots and test cases | | `docs/test-plan.md`, `docs/results/` | [x] (add dashboard screenshots before submitting) |
+| Output 5 | A professional technical report with Harvard referencing | LO3, LO4 | `docs/report/` | [ ] written by me, from the outline and evidence |
+| Output 6 | A 10-minute presentation and demonstration | LO4 | `docs/report/presentation-plan.md` | [ ] rehearse 3 times |

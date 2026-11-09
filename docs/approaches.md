@@ -1,27 +1,42 @@
 # Comparing approaches (Output 1, LO1)
 
-The brief asks you to *critically evaluate at least two approaches and justify your choice against the alternatives*. Use evidence: your own measurements first, then published sources (Harvard references).
+Two comparisons, each with my own measurements first. Sources are in `docs/report/references.md`.
 
 ## Comparison 1: which model?
 
-| Criterion | Approach A: | Approach B: | Approach C (optional): |
-|---|---|---|---|
-| Recall for Critical (unseen patients) | | | |
-| F1 (macro) | | | |
-| False alarms per 100 Normal readings | | | |
-| Can a clinician see why it decided? | | | |
-| Size and speed (could it run on the edge?) | | | |
+Trained on 2,560 patients from hospital system A (Challenge 2019); settings chosen on 640 validation patients; tested on 800 **unseen** patients (A), on 4,000 patients from **another hospital system** (B) and on 2,374 ICU stays from **another database** (eICU). Source: `notebooks/02_model_comparison.ipynb`, `experiments/external_eicu.py`.
 
-**Decision and justification:**
+| Criterion | Baseline (always Normal) | Logistic regression | Random forest | **Gradient boosting (chosen)** |
+|---|---|---|---|---|
+| Recall for Critical, unseen patients (A), default | 0.000 | 0.751 | 0.532 | 0.844 |
+| Precision for Critical (A), default | 0.000 | 0.233 | 0.948 | 0.918 |
+| F1 macro (A), default | 0.317 | 0.528 | 0.880 | 0.954 |
+| **With the alert threshold tuned (P(Critical) ≥ 0.25)** | – | – | – | **recall 0.948 (A), 0.906 (B), 0.953 (eICU)** |
+| Precision for Critical, tuned | – | – | – | 0.816 (A), 0.750 (B), 0.698 (eICU) |
+| Healthy (Normal) readings called Critical | 0 | 0.18 per 100 | 0 per 100 | ~0 per 100 (false Criticals are almost all borderline Warnings) |
+| Can a clinician see why? | – | Yes: coefficients | Partly: feature importance | Partly: permutation importance; each alert also lists the NEWS2 points behind it |
+| Size / speed (could it run on the edge?) | – | tiny, 3.5 ms per 1,000 | 9.3 MB, 54 ms per 1,000 | **0.24 MB, 5 ms per 1,000** |
+
+**Decision and justification.** Gradient boosting is the only model that reaches the target (recall for Critical ≥ 0.90) on unseen patients, on another hospital system and on another database, while keeping precision at 0.70–0.82 and almost never calling a healthy reading Critical. It is also 39 times smaller and 10 times faster than the forest. The random forest looks excellent on accuracy (0.993) but misses almost half of Critical readings: the clearest proof that accuracy is the wrong measure when danger is rare (0.6% of readings). Logistic regression catches more than the forest but raises about three false Criticals for every real one (precision 0.233), because a reading can be dangerous for opposite reasons (too high or too low), which a straight line cannot separate.
+
+**What the threshold costs.** Lowering the alert threshold from 0.5 to 0.25 raises recall from 0.864 to 0.905 on validation patients, but precision falls from 0.888 to 0.751: about one in four Critical alerts is a reading the rule calls Warning. This is the safety vs alarm-fatigue tension; alarm fatigue is then reduced by one-alert-per-episode (see ADR 4).
+
+**Limits of this comparison.** The labels come from a rule, so a near-perfect score partly means the model re-learnt the rule; its most important inputs are current SBP, SpO2 and HR, and the trend columns add almost nothing. On real outcomes the signal is weaker: 14.1% of test patients who developed sepsis received a Critical alert, against 9.5% of those who did not.
 
 ## Comparison 2: where does the processing happen?
 
-| Criterion | Edge (wearable or phone) | Cloud | Split (my design?) |
-|---|---|---|---|
-| Time from a Critical reading to an alert | | | |
-| Works when the network drops (R9) | | | |
-| Privacy: what raw data leaves the patient | | | |
-| Battery, cost and carbon | | | |
-| Ease of updating the model | | | |
+The same 6-hour day for 12 patients (4,320 readings) through three designs; P003's COPD emergency starts while P003 has **no signal for 30 minutes**. Source: `experiments/edge_vs_cloud.py`, `docs/results/edge_vs_cloud.md`.
 
-**Decision and justification:**
+| Criterion | Cloud only | Edge only (phone decides) | **Split (my design)** |
+|---|---|---|---|
+| COPD emergency, no signal: patient warned | **never** | after 12 min | **after 10 min** |
+| Same: clinician alerted | 35 min (when signal returns) | 35 min | 35 min |
+| Sepsis-like, with signal: clinician alerted | 26 min | **15 min** | 26 min |
+| Readings lost when the signal drops (R9) | **30** | 0 | **0** |
+| Radio messages from the phones (battery, energy) | 4,290 | **293** | 996 (−77% vs cloud) |
+| Raw readings in the cloud (privacy cost; trends for the dashboard, R8) | 4,290 | **0: no trends, no history** | 4,320 |
+| Ease of updating the model | Easy: one place | Hard: every phone | Easy for the model; the phone rule changes rarely |
+
+**Decision and justification.** The split design is the only one that warns the patient with no signal **and** gives the clinician full history and trends (R6, R8). Cloud-only is simplest but silent exactly when it matters most and loses readings. Edge-only is the most private and the most economical, and its simple rule was even 11 minutes faster for the sepsis-like case, but it gives clinicians no history and puts the model on every phone. I keep the cloud model for decisions that need history and the phone for one urgent, simple rule.
+
+**What I would change next.** The edge rule was faster for the sepsis-like case because blood pressure only arrives with the cuff: running a Warning-level notification at the edge when two vitals are red, or prompting a cuff check when HR and temperature rise, would close that gap.

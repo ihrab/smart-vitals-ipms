@@ -1,40 +1,85 @@
 # Smart Vitals: Intelligent Patient Monitoring System
 
-> A prototype that streams simulated patient vital signs, classifies each reading as Normal, Warning or Critical, alerts the assigned clinician, and shows trends on a clinician dashboard.
+> A prototype that monitors MedLink's patients with chronic conditions **24/7, anywhere**: a wearable kit sends vital signs through the patient's phone to a cloud API, a machine-learning model classifies every reading as Normal, Warning or Critical, the assigned clinician is alerted with the reason, and a dashboard shows each patient's trends.
 
-**Student:** your name · **Module:** CMS22301 Intelligent Systems and Emerging Technologies · Ravensbourne University London
+**Student:** Ibrahim (98199824) · **Module:** CMS22301 Intelligent Systems and Emerging Technologies · Ravensbourne University London
+**Educational prototype only: not a medical device. No real patient data is used.**
 
 ## What it does
-Two or three sentences for MedLink: who uses it, and what happens when a reading is Critical.
+- **Patients** wear a smartwatch (heart rate, SpO2, temperature, movement), a CGM patch if diabetic, and use a Bluetooth BP cuff. Their phone checks and buffers the readings, warns the patient itself if oxygen falls dangerously **even with no signal**, and sends readings to the cloud.
+- **The cloud API** classifies each reading with a gradient-boosting model trained on open ICU data, keeps every reading and alert per patient, and alerts the assigned clinician with the patient ID, vitals, time and *why*: one alert per episode, escalated if nobody acknowledges it.
+- **Clinicians** log in to a dashboard showing only their own patients: alerts, trend charts, and alert limits they can set for each patient.
 
 ## Architecture
 ![Architecture](docs/architecture.png)
 
-Where readings come from, where the model runs (edge, cloud or both), what crosses each arrow, and which parts run as containers. Key decisions: [`docs/adr/`](docs/adr/).
+| Layer | Where | Code |
+|---|---|---|
+| Device (simulated wearable kit, 24/7) | patient | `simulator/wearable.py`, `simulator/run.py` |
+| Edge: phone gateway (checks, buffer, urgent alarm, batching) | patient's phone | `edge/gateway.py` |
+| Cloud: REST API, model, alerts, access control | container `api` | `app/` |
+| Storage: readings, alerts, thresholds, audit | SQLite volume | `app/db.py` |
+| Dashboard | container `dashboard` | `dashboard/app.py` |
+| Model training (offline) | notebooks | `notebooks/`, `src/` |
+
+Key decisions are recorded as ADRs: [model](docs/adr/0001-first-model.md) · [edge/cloud split](docs/adr/0002-edge-cloud-split.md) · [API, storage, containers](docs/adr/0003-api-storage-containers.md) · [alerting and alarm fatigue](docs/adr/0004-alerting-and-alarm-fatigue.md) · [training data](docs/adr/0005-training-data.md).
 
 ## How the requirements are met
-See [`docs/requirements-checklist.md`](docs/requirements-checklist.md): each requirement, where it is implemented, and the test that proves it.
+Each requirement, where it is implemented and the test that proves it: [`docs/requirements-checklist.md`](docs/requirements-checklist.md). Test plan and results: [`docs/test-plan.md`](docs/test-plan.md).
 
 ## Data
-Simulated or open, and how the labels were made: [`data/DATA_CARD.md`](data/DATA_CARD.md). No real patient data is used.
+- **Training and testing:** PhysioNet/CinC Challenge 2019 (CC BY 4.0; Reyna et al., 2020) and the eICU Collaborative Research Database Demo v2.0.1 (ODbL 1.0; Pollard et al., 2018). Open, de-identified, used for education only, **never committed** to this repository.
+- **Live monitoring:** my own simulator. Labels come from a NEWS2-based rule (Royal College of Physicians, 2017).
+Details: [`data/DATA_CARD.md`](data/DATA_CARD.md).
 
 ## Model and results
-| Measure | Baseline | My model | My target |
-|---|---|---|---|
-| Recall for Critical | | | |
-| F1 (macro) | | | |
+Gradient boosting, raising Critical when P(Critical) ≥ 0.25 (chosen on validation patients).
 
-Details and the confusion matrix: [`docs/results/`](docs/results/).
+| Measure (Critical readings) | Baseline | **My model** | My target |
+|---|---|---|---|
+| Recall, 800 unseen patients | 0.000 | **0.948** | ≥ 0.90 |
+| Recall, another hospital system (4,000 patients) | 0.000 | **0.906** | ≥ 0.90 |
+| Recall, another database (eICU, 2,374 stays) | – | **0.953** | ≥ 0.90 |
+| Precision, unseen patients | 0.000 | 0.816 | |
+| F1 (macro), unseen patients | 0.317 | 0.952 | |
+
+Comparison of four models, the threshold trade-off, fairness and the sepsis check: [`docs/results/model_comparison.md`](docs/results/model_comparison.md) and [`docs/approaches.md`](docs/approaches.md). Edge vs cloud vs split, measured: [`docs/results/edge_vs_cloud.md`](docs/results/edge_vs_cloud.md).
 
 ## How to run it
+
+**Option A: Docker (one command)**
 ```bash
+cp .env.example .env          # then choose your own SEED_PASSWORD and GATEWAY_KEY
+docker compose up --build
+```
+API and interactive docs: http://localhost:8000/docs · Dashboard: http://localhost:8501 (log in as `dr.khan` or `dr.patel` with your `SEED_PASSWORD`). For the presentation demo: `SIM_SPEED=10 SIM_DEMO=--demo docker compose up`.
+
+**Option B: on your own computer (Python 3.12)**
+```bash
+python -m venv .venv && .venv\Scripts\activate      # macOS/Linux: source .venv/bin/activate
 pip install -r requirements.txt
-pytest
-# add: how to start the simulator, the API and the dashboard (e.g. docker compose up)
+copy .env.example .env                               # edit the values
+python -m app.seed                                   # demo clinicians and patients
+uvicorn app.main:app --host 127.0.0.1 --port 8000    # terminal 1: the API
+python -m simulator.run                              # terminal 2: 6 h of history, then live
+streamlit run dashboard/app.py                       # terminal 3: the dashboard
+pytest                                               # 42 automatic tests
 ```
 
+**Rebuild the model from the open data**
+```bash
+python scripts/download_data.py      # ~50 MB from PhysioNet into data/raw (not committed)
+python scripts/build_dataset.py      # labelled data into data/processed
+jupyter nbconvert --to notebook --execute --inplace notebooks/02_model_comparison.ipynb
+python experiments/external_eicu.py  # third test set and realism check
+python experiments/edge_vs_cloud.py  # edge vs cloud vs split
+```
+
+## Repository map
+`app/` API · `edge/` phone gateway · `simulator/` wearable kit · `dashboard/` clinician view · `src/` shared code (labelling rule, features, risk groups, data pipeline) · `notebooks/` model experiments · `experiments/` measurements · `models/` saved model · `tests/` pytest · `docs/` checklist, ADRs, results, ethics, report · `scripts/` data download and build.
+
 ## Assumptions and limitations
-See [`docs/assumptions.md`](docs/assumptions.md). What the prototype cannot do, and who it could fail.
+All assumptions: [`docs/assumptions.md`](docs/assumptions.md). The main limitations: the labels come from a rule, so the model largely re-learns it; the model is trained on ICU patients and has not been tested on real home-wearable data; wrist SpO2 can be less accurate for patients with darker skin; SQLite and a shared device key are prototype choices. Ethics, security (threat model), privacy and sustainability: [`docs/ethics-security-checklist.md`](docs/ethics-security-checklist.md).
 
 ## References
 Harvard style: [`docs/report/references.md`](docs/report/references.md).

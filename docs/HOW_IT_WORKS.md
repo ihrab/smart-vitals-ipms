@@ -1,0 +1,64 @@
+# How Smart Vitals works – a plain-English guide
+
+Read this before the demo. Each section: what the part does, the file, and what your tutor may ask.
+
+## 1. The journey of one reading
+1. **The watch** measures heart rate and oxygen (SpO2) every minute. (`simulator/wearable.py` pretends to be the watch, CGM and BP cuff.)
+2. **The phone** (`edge/gateway.py`) receives it over Bluetooth and:
+   - throws away impossible numbers (heart rate 300 = broken sensor, not a patient);
+   - ignores a reading it has already seen (Bluetooth sometimes sends twice);
+   - checks one urgent rule: **oxygen below 88% three times in a row → the phone alarms the patient straight away, even with no signal**;
+   - saves battery: normal readings wait and go 5 at a time; worrying ones go at once;
+   - with no signal, keeps everything and sends it all when the signal returns;
+   - adds the location **only** to an urgent reading.
+3. **The API** (`app/main.py`, `app/monitor.py`) receives the readings and, for each one:
+   - stores it with the time it was **measured** (so a late reading goes in the right place);
+   - builds the model's inputs from the patient's recent readings (`src/features.py`);
+   - asks the **model** "Normal, Warning or Critical?";
+   - if Critical, or a clinician's limit is broken, or the phone alarmed → **alert** to that patient's clinician, with the vitals, the time and the reason.
+4. **The dashboard** (`dashboard/app.py`) shows the clinician their alerts, charts and limits. It only talks to the API, using the clinician's log-in.
+
+## 2. The labels: where "Critical" comes from (`src/news2.py`)
+Hospitals use **NEWS2**: each vital sign gets 0–3 "danger points" and they are added up. We use the same bands for heart rate, SpO2, blood pressure and temperature, add glucose for diabetic patients, and leave out breathing rate and consciousness (a watch cannot measure them).
+- **Critical** = 7 points or more · **Warning** = 5–6 points, or one vital with 3 points · **Normal** = the rest.
+- A missing value scores 0, so a sensor dropout can never cause an alarm.
+- *Tutor may ask:* "Is this a real clinical label?" → No, it is a rule based on NEWS2; that is a limitation, so I also checked real sepsis outcomes.
+
+## 3. The model (`notebooks/02_model_comparison.ipynb`)
+- **Data:** real but anonymous ICU patients from PhysioNet (Challenge 2019): 8,000 patients, two hospital systems. Allowed by the brief: open, de-identified, for education.
+- **Fair test:** split by **patient**, so the model is tested on people it has never seen; settings chosen on a separate validation group.
+- **Four models compared:** baseline (always "Normal"), logistic regression, random forest, gradient boosting.
+- **Why not accuracy?** Only 0.6% of readings are Critical: "always Normal" is 91% accurate and useless. So the main measure is **recall for Critical** = of all real Critical readings, how many did we catch?
+- **Result:** gradient boosting with an alert threshold of 0.25 catches **94.8%** (unseen patients), **90.6%** (another hospital), **95.3%** (another database, eICU).
+- **The trade-off:** a lower threshold catches more Criticals but raises more false alarms (precision 0.70–0.82). That is the safety vs alarm-fatigue tension.
+- *Tutor may ask:* "What is gradient boosting?" → many small decision trees built one after another, each correcting the mistakes of the ones before.
+
+## 4. Edge vs cloud (`experiments/edge_vs_cloud.py`)
+I played the same day through three designs while a COPD patient had **no signal for 30 minutes** during an emergency:
+- **Cloud only:** the patient was **never warned**, and 30 readings were lost.
+- **Edge only:** warned quickly and sent very little, but the clinician gets **no history or charts**.
+- **Split (mine):** patient warned after 10 minutes with no signal, nothing lost, full history, 77% fewer radio messages than cloud-only.
+
+## 5. Security and privacy
+- Passwords are stored as **hashes** (scrambled, can't be reversed) – `app/security.py`.
+- A clinician asking for another clinician's patient gets **HTTP 403 (forbidden)**, and it is written to the **audit log**.
+- Patients are **P001, P002...**: no names. Location is kept **only** with Critical alerts.
+- Secrets live in `.env`, which never goes to GitHub.
+
+## 6. Alarm fatigue (too many alarms)
+- **One alert per episode**, not one per minute.
+- A high heart rate **while exercising** is not an alarm on its own.
+- **Per-patient limits:** e.g. a COPD patient's oxygen is normally lower, so the clinician sets their target to 88%.
+- An alert nobody acknowledges in 10 minutes is shown as **escalated**.
+
+## 7. Tests (`tests/`, run `pytest`)
+42 automatic tests. The important ones match the test plan: T3 (Critical → alert with ID, vitals, time), T4 (403), T7 (dropout → no false alert), T8 (late reading), T9 (impossible value), T10 (same message twice → one alert), T11 (a limit for one patient only).
+
+## 8. Containers (`Dockerfile`, `docker-compose.yml`)
+Three services from one image – API, dashboard, simulator – started with `docker compose up --build`. Containers make the system run the same on any computer.
+
+## 9. Honest limitations (say these – they earn marks)
+1. The model mostly re-learns the NEWS2-based rule; the link to real sepsis was much weaker (14% vs 10% of patients alerted).
+2. Trained on ICU patients, used for people at home (domain shift); not tested on real home wearable data.
+3. Wrist SpO2 can overestimate oxygen for people with darker skin (Sjoding et al., 2020).
+4. Prototype security: one shared device key, no HTTPS locally, SQLite.
