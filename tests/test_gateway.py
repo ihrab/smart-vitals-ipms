@@ -46,6 +46,17 @@ def test_phone_alarms_with_no_signal():
     assert len(urgent) == 1 and urgent[0]["location"] == "51.5,-0.1"       # clinician told when signal returns
 
 
+def test_phone_alarms_once_per_episode():
+    gw, _ = make()
+    for i in range(10):
+        gw.receive(r(i, spo2=85))                    # stays low: one alarm, not ten
+    assert len(gw.local_alarms) == 1
+    gw.receive(r(10, spo2=95))                       # recovers
+    for i in range(11, 14):
+        gw.receive(r(i, spo2=84))                    # falls again: a new episode
+    assert len(gw.local_alarms) == 2
+
+
 def test_location_only_on_urgent_readings():
     gw, sent = make()
     for i in range(5):

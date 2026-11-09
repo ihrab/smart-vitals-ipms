@@ -33,6 +33,7 @@ class PhoneGateway:
         self.recent_spo2 = deque(maxlen=URGENT_RUN)
         self.recent_pairs = deque(maxlen=FROZEN_RUN)
         self.frozen_reported = False
+        self.alarming = False
         self.local_alarms = []               # what the patient's phone showed
         self.stats = {"readings": 0, "sensor_errors": 0, "duplicates": 0, "messages_sent": 0,
                       "sent_immediately": 0, "buffered_offline_max": 0}
@@ -65,7 +66,11 @@ class PhoneGateway:
         spo2 = reading.get("spo2")
         self.recent_spo2.append(spo2)
         values = [v for v in self.recent_spo2 if v is not None]
-        if len(values) == URGENT_RUN and all(v < URGENT_SPO2 for v in values):
+        low = len(values) == URGENT_RUN and all(v < URGENT_SPO2 for v in values)
+        if spo2 is not None and spo2 >= URGENT_SPO2:
+            self.alarming = False                      # recovered: the next fall is a new episode
+        if low and not self.alarming:
+            self.alarming = True                       # alarm once per episode, not every minute
             return f"SpO2 below {URGENT_SPO2}% for {URGENT_RUN} readings in a row"
         return None
 

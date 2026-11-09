@@ -1,0 +1,8 @@
+.env
+.git
+data/
+notebooks/
+docs/
+tests/
+**/__pycache__
+*.db

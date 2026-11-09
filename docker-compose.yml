@@ -1,0 +1,44 @@
+# Start the whole system:   docker compose up --build
+#   API (+ interactive docs)  http://localhost:8000/docs
+#   Clinician dashboard       http://localhost:8501
+# Secrets come from .env (copy .env.example first). Nothing secret is written in this file.
+services:
+  api:
+    build: .
+    command: sh -c "python -m app.seed && uvicorn app.main:app --host 0.0.0.0 --port 8000"
+    environment:
+      SEED_PASSWORD: ${SEED_PASSWORD}
+      GATEWAY_KEY: ${GATEWAY_KEY}
+      SMART_VITALS_DB: /data/smart_vitals.db
+    volumes:
+      - vitals-data:/data            # readings and alerts survive a restart (R6)
+    ports:
+      - "8000:8000"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"]
+      interval: 5s
+      retries: 20
+
+  dashboard:
+    build: .
+    command: streamlit run dashboard/app.py --server.port 8501 --server.address 0.0.0.0 --server.headless true --browser.gatherUsageStats false
+    environment:
+      API_URL: http://api:8000
+    ports:
+      - "8501:8501"
+    depends_on:
+      api:
+        condition: service_healthy
+
+  simulator:
+    build: .
+    command: python -m simulator.run --hours 6 --speed ${SIM_SPEED:-1} ${SIM_DEMO:-}
+    environment:
+      API_URL: http://api:8000
+      GATEWAY_KEY: ${GATEWAY_KEY}
+    depends_on:
+      api:
+        condition: service_healthy
+
+volumes:
+  vitals-data:

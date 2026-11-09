@@ -39,7 +39,22 @@ def seed(con, password):
         con.execute("INSERT OR IGNORE INTO patients VALUES (?, ?, ?, ?, ?, ?)",
                     (pid, ids[who], risk_group(conditions, admitted), ", ".join(conditions) or "none",
                      int("diabetes" in conditions), age))
+        limits = starting_limits(conditions)
+        if limits:
+            con.execute(f"INSERT OR IGNORE INTO thresholds (patient_id, {', '.join(limits)}, updated_by, updated_at) "
+                        f"VALUES (?, {', '.join('?' * len(limits))}, ?, datetime('now'))", (pid, *limits.values(), ids[who]))
     con.commit()
+
+
+def starting_limits(conditions):
+    """Limits the clinician sets when a patient is enrolled (they can change them later, R10).
+    Diabetes: alert below 70 mg/dL (ADA level 1 hypoglycaemia). COPD: SpO2 target 88% (NEWS2 Scale 2)."""
+    limits = {}
+    if "diabetes" in conditions:
+        limits["glucose_low"] = 70
+    if "copd" in conditions:
+        limits["spo2_low"] = 88
+    return limits
 
 
 if __name__ == "__main__":

@@ -20,6 +20,7 @@ import src.settings  # noqa: F401  (reads .env)
 from app.seed import PATIENTS
 from edge.gateway import PhoneGateway
 from simulator.wearable import Patient
+from src.risk import risk_group
 
 API = os.environ.get("API_URL", "http://127.0.0.1:8000")
 KEY = os.environ.get("GATEWAY_KEY", "dev-gateway-key")
@@ -45,19 +46,22 @@ def make_sender(stats, retry_chance=0.02):
 
 
 def build_patients(start, hours, seed):
+    """Patients with their routine; in history of 2 h or more, some deteriorate and everyone loses signal once."""
     rng = random.Random(seed)
+    minutes = int(hours * 60)
     people = []
-    from src.risk import risk_group
     for i, (pid, _, conditions, admitted, _) in enumerate(PATIENTS):
         p = Patient(pid, conditions, seed=seed + i)
-        if rng.random() < RISK_EPISODE_CHANCE[risk_group(conditions, admitted)]:
-            kind = next((KINDS[c] for c in conditions if c in KINDS), "sepsis-like")
-            begin = start + timedelta(minutes=rng.randint(30, int(hours * 60) - 60))
-            p.episodes.append((begin, begin + timedelta(minutes=rng.randint(30, 50)), kind))
-        if pid == "P011":
-            p.frozen = (start + timedelta(minutes=90), start + timedelta(minutes=115))
-        p.offline = start + timedelta(minutes=rng.randint(20, int(hours * 60) - 40))
-        p.offline_end = p.offline + timedelta(minutes=rng.randint(15, 30))
+        p.offline = p.offline_end = start - timedelta(days=1)          # no signal loss unless set below
+        if minutes >= 120:
+            if rng.random() < RISK_EPISODE_CHANCE[risk_group(conditions, admitted)]:
+                kind = next((KINDS[c] for c in conditions if c in KINDS), "sepsis-like")
+                begin = start + timedelta(minutes=rng.randint(30, minutes - 60))
+                p.episodes.append((begin, begin + timedelta(minutes=rng.randint(30, 50)), kind))
+            if pid == "P011":
+                p.frozen = (start + timedelta(minutes=90), start + timedelta(minutes=115))
+            p.offline = start + timedelta(minutes=rng.randint(20, minutes - 40))
+            p.offline_end = p.offline + timedelta(minutes=rng.randint(15, 30))
         people.append(p)
     return people
 

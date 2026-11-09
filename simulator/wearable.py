@@ -18,7 +18,7 @@ from datetime import timedelta
 # How an episode changes the vitals at full strength
 EPISODES = {
     "copd exacerbation": {"spo2": -9, "heart_rate": +38, "temperature": +1.6},
-    "sepsis-like":       {"heart_rate": +55, "systolic_bp": -40, "temperature": +2.4, "spo2": -4},
+    "sepsis-like":       {"heart_rate": +60, "systolic_bp": -50, "temperature": +2.6, "spo2": -5},
     "hypoglycaemia":     {"glucose": -80, "heart_rate": +22},
     "fast arrhythmia":   {"heart_rate": +70, "systolic_bp": -20},
 }
