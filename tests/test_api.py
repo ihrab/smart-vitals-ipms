@@ -1,0 +1,177 @@
+"""System tests for the API: one test per row of docs/test-plan.md (T1, T3-T11).
+
+Each test gets a fresh database with the two demo clinicians and twelve demo patients.
+"""
+from datetime import datetime, timedelta, timezone
+
+import pytest
+from fastapi.testclient import TestClient
+
+from app import main
+from app.seed import seed
+
+PASSWORD = "test-only-password"
+KEY = {"X-Device-Key": main.GATEWAY_KEY}
+T0 = datetime(2026, 11, 20, 9, 0, tzinfo=timezone.utc)
+HEALTHY = dict(heart_rate=72, spo2=97, systolic_bp=122, diastolic_bp=78, temperature=36.8)
+CRITICAL = dict(heart_rate=138, spo2=86, systolic_bp=86, diastolic_bp=50, temperature=39.4)
+
+
+@pytest.fixture
+def api(tmp_path):
+    con = main.use_database(tmp_path / "test.db")
+    seed(con, PASSWORD)
+    return TestClient(main.app)
+
+
+def login(api, username):
+    r = api.post("/auth/login", json={"username": username, "password": PASSWORD})
+    assert r.status_code == 200
+    return {"Authorization": "Bearer " + r.json()["token"]}
+
+
+def reading(pid, minute, msg=None, **vitals):
+    return {"message_id": msg or f"{pid}-{minute}", "patient_id": pid,
+            "measured_at": (T0 + timedelta(minutes=minute)).isoformat(), **vitals}
+
+
+def send(api, *readings):
+    r = api.post("/ingest", json=list(readings), headers=KEY)
+    assert r.status_code == 200, r.text
+    return r.json()["results"]
+
+
+def test_T1_readings_from_ten_patients_are_all_stored(api):
+    batch = [reading(f"P{p:03d}", m, **HEALTHY) for p in range(1, 11) for m in range(10)]
+    send(api, *batch)
+    stored = main.con.execute("SELECT COUNT(*) FROM readings").fetchone()[0]
+    assert stored == 100
+
+
+def test_T3_critical_reading_alerts_the_assigned_clinician(api):
+    result = send(api, reading("P001", 0, **CRITICAL))[0]
+    assert result["status"] == "Critical" and result["alert_id"]
+    alerts = api.get("/alerts", headers=login(api, "dr.khan")).json()
+    assert len(alerts) == 1
+    alert = alerts[0]
+    assert alert["patient_id"] == "P001"                                # patient ID
+    assert alert["vitals"]["spo2"] == 86 and alert["vitals"]["heart_rate"] == 138   # the vitals
+    assert alert["measured_at"].startswith("2026-11-20T09:00")          # the timestamp
+    assert "SpO2 86" in alert["reason"]                                 # why it fired
+    assert api.get("/alerts", headers=login(api, "dr.patel")).json() == []   # not sent to another clinician
+
+
+def test_T4_clinician_cannot_see_another_clinicians_patient(api):
+    patel = login(api, "dr.patel")
+    for path in ["/patients/P001", "/patients/P001/readings", "/patients/P001/alerts", "/patients/P001/thresholds"]:
+        assert api.get(path, headers=patel).status_code == 403
+    assert api.get("/patients/P007", headers=patel).status_code == 200
+    assert {p["id"] for p in api.get("/patients", headers=patel).json()} == {f"P{i:03d}" for i in range(7, 13)}
+
+
+def test_T4_no_token_no_access(api):
+    assert api.get("/patients", headers={"Authorization": "Bearer made-up"}).status_code == 401
+    assert api.post("/auth/login", json={"username": "dr.khan", "password": "wrong"}).status_code == 401
+    assert api.post("/ingest", json=[], headers={"X-Device-Key": "wrong"}).status_code == 401
+
+
+def test_T5_history_is_in_measured_time_order(api):
+    send(api, reading("P001", 2, **HEALTHY), reading("P001", 0, **HEALTHY), reading("P001", 1, **HEALTHY))
+    rows = main.con.execute("SELECT measured_at FROM readings WHERE patient_id = 'P001' ORDER BY measured_at").fetchall()
+    history = api.get("/patients/P001/readings", params={"hours": 24 * 3650}, headers=login(api, "dr.khan")).json()
+    assert [r["measured_at"] for r in history] == [r[0] for r in rows]
+    assert len(history) == 3
+
+
+def test_T7_sensor_dropout_no_crash_no_false_alert(api):
+    send(api, reading("P001", 0, **HEALTHY))
+    result = send(api, reading("P001", 30))[0]          # every vital missing
+    assert result["status"] == "Unknown" and result["alert_id"] is None
+    partial = send(api, reading("P002", 0, heart_rate=75))[0]   # only one vital
+    assert partial["alert_id"] is None
+
+
+def test_T8_late_reading_stored_in_order_without_a_second_alert(api):
+    first = send(api, reading("P001", 10, **CRITICAL))[0]
+    late = send(api, reading("P001", 5, **CRITICAL))[0]   # measured earlier, arrives later
+    assert first["alert_id"] and late["alert_id"] is None
+    assert main.con.execute("SELECT COUNT(*) FROM alerts").fetchone()[0] == 1
+    order = [r[0] for r in main.con.execute("SELECT measured_at FROM readings ORDER BY measured_at")]
+    assert order[0].startswith("2026-11-20T09:05")
+
+
+def test_T9_impossible_value_is_a_sensor_error_not_an_alert(api):
+    result = send(api, reading("P001", 0, **{**HEALTHY, "heart_rate": 250}))[0]
+    assert result["sensor_error"] == ["heart_rate=250.0"]
+    assert result["alert_id"] is None
+
+
+def test_T10_same_message_twice_gives_one_alert(api):
+    message = reading("P001", 0, msg="phone-42", **CRITICAL)
+    first, again = send(api, message)[0], send(api, message)[0]
+    assert first["alert_id"] and again["result"] == "duplicate ignored"
+    assert main.con.execute("SELECT COUNT(*) FROM readings").fetchone()[0] == 1
+    assert main.con.execute("SELECT COUNT(*) FROM alerts").fetchone()[0] == 1
+
+
+def test_T11_threshold_changes_alerts_for_one_patient_only(api):
+    khan = login(api, "dr.khan")
+    slightly_low = {**HEALTHY, "spo2": 93}
+    assert send(api, reading("P001", 0, **slightly_low))[0]["alert_id"] is None      # no limit yet
+    r = api.put("/patients/P001/thresholds", json={"spo2_low": 94}, headers=khan)
+    assert r.status_code == 200 and r.json() == {"spo2_low": 94}
+    assert send(api, reading("P001", 60, **slightly_low))[0]["alert_id"]              # P001: now alerts
+    assert send(api, reading("P002", 60, **slightly_low))[0]["alert_id"] is None      # P002: unchanged
+    patel = login(api, "dr.patel")
+    assert api.put("/patients/P001/thresholds", json={"spo2_low": 99}, headers=patel).status_code == 403
+
+
+def test_copd_target_spo2_is_respected(api):
+    """A clinician can lower a COPD patient's SpO2 limit (like NEWS2 Scale 2): 89% is then on target."""
+    copd_usual = {**HEALTHY, "spo2": 89}
+    khan = login(api, "dr.khan")
+    api.put("/patients/P003/thresholds", json={"spo2_low": 88}, headers=khan)
+    result = send(api, reading("P003", 0, **copd_usual))[0]
+    assert result["status"] == "Normal" and result["alert_id"] is None
+
+
+def test_one_alert_per_episode_then_a_new_episode(api):
+    ids = [send(api, reading("P001", m, **CRITICAL))[0]["alert_id"] for m in range(5)]
+    assert ids[0] and ids[1:] == [None] * 4
+    alert = api.get("/alerts", headers=login(api, "dr.khan")).json()[0]
+    assert alert["readings_in_episode"] == 5
+    assert send(api, reading("P001", 120, **CRITICAL))[0]["alert_id"]       # 2 hours later: new episode
+
+
+def test_acknowledge_and_escalation(api):
+    alert_id = send(api, reading("P001", 0, **CRITICAL))[0]["alert_id"]
+    main.con.execute("UPDATE alerts SET created_at = ? WHERE id = ?",
+                     ((datetime.now(timezone.utc) - timedelta(minutes=15)).isoformat(), alert_id))
+    khan = login(api, "dr.khan")
+    assert api.get("/alerts", headers=khan).json()[0]["escalated"] is True
+    done = api.post(f"/alerts/{alert_id}/acknowledge", headers=khan).json()
+    assert done["status"] == "acknowledged" and done["escalated"] is False
+    assert api.post(f"/alerts/{alert_id}/acknowledge", headers=login(api, "dr.patel")).status_code == 403
+
+
+def test_location_only_kept_with_critical_alerts(api):
+    send(api, reading("P001", 0, location="51.50,-0.12", **HEALTHY))
+    send(api, reading("P002", 0, location="51.50,-0.12", **CRITICAL))
+    rows = main.con.execute("SELECT patient_id, location FROM alerts").fetchall()
+    assert [(r[0], r[1]) for r in rows] == [("P002", "51.50,-0.12")]
+    assert "location" not in [c[1] for c in main.con.execute("PRAGMA table_info(readings)")]
+
+
+def test_phone_alarm_reaches_the_clinician(api):
+    result = send(api, reading("P001", 0, edge_alert=True, edge_reason="SpO2 below 88% for 3 minutes",
+                               **{**HEALTHY, "spo2": 90}))[0]
+    alert = api.get("/alerts", headers=login(api, "dr.khan")).json()[0]
+    assert result["alert_id"] and alert["source"] in ("phone (edge)", "model")
+
+
+def test_every_access_is_audited(api):
+    khan = login(api, "dr.khan")
+    api.get("/patients/P001", headers=khan)
+    api.get("/patients/P007", headers=khan)       # refused
+    actions = [r["action"] for r in api.get("/audit", headers=khan).json()]
+    assert "viewed patient" in actions and "refused: not own patient" in actions

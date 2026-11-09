@@ -11,3 +11,4 @@ data/private/
 data/raw/
 *.zip
 data/processed/
+data/*.db

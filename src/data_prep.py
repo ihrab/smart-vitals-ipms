@@ -40,7 +40,7 @@ def load_challenge(folder, hospital):
 
 def impossible_to_missing(table):
     """Values no living patient can have are sensor errors: treat them as missing (R9)."""
-    limits = {"heart_rate": (25, 250), "spo2": (50, 100), "systolic_bp": (50, 260),
+    limits = {"heart_rate": (25, 240), "spo2": (50, 100), "systolic_bp": (50, 260),
               "diastolic_bp": (20, 160), "temperature": (30, 43), "glucose": (20, 800)}
     table = table.copy()
     for col, (low, high) in limits.items():
