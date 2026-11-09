@@ -25,18 +25,18 @@ Trained on 2,560 patients from hospital system A (Challenge 2019); settings chos
 
 ## Comparison 2: where does the processing happen?
 
-The same 6-hour day for 12 patients (4,320 readings) through three designs; P003's COPD emergency starts while P003 has **no signal for 30 minutes**. Source: `experiments/edge_vs_cloud.py`, `docs/results/edge_vs_cloud.md`.
+The same 6-hour day for 6 patients (2,160 readings) through three designs; P003's COPD emergency starts while P003 has **no signal for 30 minutes**. Source: `experiments/edge_vs_cloud.py`, `docs/results/edge_vs_cloud.md`.
 
 | Criterion | Cloud only | Edge only (phone decides) | **Split (my design)** |
 |---|---|---|---|
 | COPD emergency, no signal: patient warned | **never** | after 12 min | **after 10 min** |
 | Same: clinician alerted | 35 min (when signal returns) | 35 min | 35 min |
-| Sepsis-like, with signal: clinician alerted | 26 min | **15 min** | 26 min |
+| Sepsis-like, with signal: clinician alerted | **17 min** | 25 min | **17 min** |
 | Readings lost when the signal drops (R9) | **30** | 0 | **0** |
-| Radio messages from the phones (battery, energy) | 4,290 | **293** | 996 (−77% vs cloud) |
-| Raw readings in the cloud (privacy cost; trends for the dashboard, R8) | 4,290 | **0: no trends, no history** | 4,320 |
+| Radio messages from the phones (battery, energy) | 2,130 | **149** | 589 (−72% vs cloud) |
+| Raw readings in the cloud (privacy cost; trends for the dashboard, R8) | 2,130 | **0: no trends, no history** | 2,160 |
 | Ease of updating the model | Easy: one place | Hard: every phone | Easy for the model; the phone rule changes rarely |
 
-**Decision and justification.** The split design is the only one that warns the patient with no signal **and** gives the clinician full history and trends (R6, R8). Cloud-only is simplest but silent exactly when it matters most and loses readings. Edge-only is the most private and the most economical, and its simple rule was even 11 minutes faster for the sepsis-like case, but it gives clinicians no history and puts the model on every phone. I keep the cloud model for decisions that need history and the phone for one urgent, simple rule.
+**Decision and justification.** The split design is the only one that warns the patient with no signal **and** gives the clinician full history and trends (R6, R8). Cloud-only is simplest but silent exactly when it matters most and loses readings. Edge-only is the most private and the most economical, but its simple rule was 8 minutes slower for the sepsis-like case (it cannot use trends), it gives clinicians no history and it puts the model on every phone. I keep the cloud model for decisions that need history and the phone for one urgent, simple rule.
 
-**What I would change next.** The edge rule was faster for the sepsis-like case because blood pressure only arrives with the cuff: running a Warning-level notification at the edge when two vitals are red, or prompting a cuff check when HR and temperature rise, would close that gap.
+**What I would change next.** In the split design the phone did not warn the sepsis-like patient themself (its urgent rule only covers low oxygen): a Warning-level notification on the phone when two vitals are red, or prompting a cuff check when HR and temperature rise, would close that gap.

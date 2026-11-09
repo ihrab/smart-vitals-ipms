@@ -102,7 +102,7 @@ def main():
             "## 1. Third test set: eICU ICU stays (a different database)", "",
             pd.DataFrame([external]).to_markdown(index=False), "", cm.to_markdown(), "",
             "## 2. Are the simulator's resting vitals realistic?", "",
-            "Simulator: 12 demo patients, 10 daytime hours each. Real data: hours labelled Normal.", "",
+            f"Simulator: {len(PATIENTS)} demo patients, 10 daytime hours each. Real data: hours labelled Normal.", "",
             realism.to_markdown(), "",
             "## 3. How common are the risk-group conditions? (share of eICU demo stays with each in past history)", "",
             pd.DataFrame([prevalence]).to_markdown(index=False), ""]

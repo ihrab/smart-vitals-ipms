@@ -4,7 +4,7 @@ Every requirement has at least one test. Automatic tests run with `pytest` (42 p
 
 | ID | Requirement | What I do | Expected | Result and evidence | Pass? |
 |---|---|---|---|---|---|
-| T1 | R2 | Send 10 minutes of readings for 10 patients | 100 readings stored | 100 stored (`test_T1_readings_from_ten_patients_are_all_stored`). Simulator: 4,320 readings for 12 patients over 6 h, all stored | ✅ |
+| T1 | R2 | Send 10 minutes of readings for 10 patients | 100 readings stored | 100 stored (`test_T1_readings_from_ten_patients_are_all_stored`). Simulator: 2,160 readings for 6 patients over 6 h, all stored | ✅ |
 | T2 | R3 | Notebook 02 on unseen patients | Recall for Critical ≥ 0.90 | 0.948 unseen patients, 0.906 other hospital, 0.953 eICU (`docs/results/model_comparison.md`, `external_eicu.md`, `figures/confusion_matrices.png`) | ✅ |
 | T3 | R4 | Send one Critical reading for P001 | One alert to P001's clinician, with patient ID, vitals and timestamp | Alert for Dr Khan only, with vitals, measured time and reason (`test_T3_...`) | ✅ |
 | T4 | R5 | Dr Patel asks for Dr Khan's patient | Refused (HTTP 403) | 403 on patient, readings, alerts and thresholds; 401 with no token or a wrong password (`test_T4_...`) | ✅ |

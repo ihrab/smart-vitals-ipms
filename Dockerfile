@@ -12,7 +12,8 @@ COPY app/ app/
 COPY edge/ edge/
 COPY simulator/ simulator/
 COPY dashboard/ dashboard/
-COPY models/smart_vitals_model.joblib models/smart_vitals_model.json models/
+COPY .streamlit/ .streamlit/
+COPY models/smart_vitals_model.joblib models/smart_vitals_model.json models/test_results.json models/
 
 # Run as an ordinary user, not root (least privilege)
 RUN useradd --create-home smartvitals && mkdir -p /data && chown smartvitals /data

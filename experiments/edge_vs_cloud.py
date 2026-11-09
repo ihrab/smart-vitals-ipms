@@ -1,9 +1,9 @@
 """Output 1, comparison 2: where should decisions happen? Cloud only, edge only, or split (ours).
 
-The same 6-hour day for the 12 demo patients is played through three designs. Two emergencies:
+The same 6-hour day for the 6 demo patients is played through three designs. Two emergencies:
   * P003 (COPD): oxygen falls from minute 120, and P003 has NO SIGNAL from minute 125 to 155
     (e.g. on the Underground)
-  * P008: a sepsis-like deterioration from minute 200, with signal
+  * P006: a sepsis-like deterioration from minute 200, with signal
 Every design uses the same cloud code (app/monitor.py) and model, on its own fresh database.
 
     python experiments/edge_vs_cloud.py      -> docs/results/edge_vs_cloud.md
@@ -26,7 +26,7 @@ from src.news2 import label  # noqa: E402
 
 START = datetime(2026, 11, 20, 8, 0, tzinfo=timezone.utc)
 MINUTES = 360
-EMERGENCIES = {"P003": 120, "P008": 200}
+EMERGENCIES = {"P003": 120, "P006": 200}
 OFFLINE = {"P003": (125, 155)}
 
 
@@ -36,7 +36,7 @@ def people():
         p = Patient(pid, conditions, seed=100 + i)
         if pid == "P003":
             p.episodes.append((START + timedelta(minutes=120), START + timedelta(minutes=240), "copd exacerbation"))
-        if pid == "P008":
+        if pid == "P006":
             p.episodes.append((START + timedelta(minutes=200), START + timedelta(minutes=320), "sepsis-like"))
         out.append(p)
     return out
@@ -119,8 +119,8 @@ def main():
     print(table.to_string())
     out = ROOT / "docs" / "results" / "edge_vs_cloud.md"
     out.write_text("# Edge vs cloud vs split (measured)\n\n"
-                   "Same 6-hour day, 12 patients (4,320 readings). P003's COPD emergency starts at minute 120 and P003 "
-                   "has no signal from minute 125 to 155; P008 deteriorates at minute 200 with signal. "
+                   f"Same 6-hour day, {len(PATIENTS)} patients ({len(PATIENTS) * MINUTES:,} readings). P003's COPD emergency starts at minute 120 and P003 "
+                   "has no signal from minute 125 to 155; P006 deteriorates at minute 200 with signal. "
                    "Produced by `experiments/edge_vs_cloud.py`.\n\n" + table.to_markdown() + "\n")
     print("\nWritten", out.relative_to(ROOT))
 

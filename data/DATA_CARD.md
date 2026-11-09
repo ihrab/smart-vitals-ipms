@@ -30,7 +30,7 @@ Missing values are common and realistic: temperature is missing in about 66% of 
 
 ## 2. Live monitoring: my own simulator
 
-`simulator/` plays a 24/7 "day in the life" for each of the 12 demo patients (`app/seed.py`, invented: no real people), as the home kit would send it:
+`simulator/` plays a 24/7 "day in the life" for each of the 6 demo patients (`app/seed.py`, invented: no real people), as the home kit would send it:
 
 | Device it stands in for | What | How often |
 |---|---|---|
@@ -41,7 +41,7 @@ Missing values are common and realistic: temperature is missing in about 66% of 
 
 Each patient's normal values come from their conditions (e.g. COPD: SpO2 about 92.5%; hypertension: systolic about 142 mmHg). Daily routine: sleep 23:00–07:00 (lower HR), walking 08:00–09:00 and 17:00–18:00, exercise 18:00–18:30 for three patients. Deterioration episodes (COPD exacerbation, sepsis-like, hypoglycaemia, fast arrhythmia) ramp in over 15 minutes and are more likely for High-risk patients (60% / 30% / 10% per 6 h for High / Medium / Low).
 
-**Problems built in on purpose to test R9:** dropouts (1% of HR and SpO2 values missing), impossible values (0.2%: HR 0 or 300), a frozen watch (P011, 25 minutes of identical readings), no signal (every patient once, 15–30 minutes, e.g. on the Underground), messages sent twice (2% of batches, a lost acknowledgement) and late delivery (everything buffered during no signal).
+**Problems built in on purpose to test R9:** dropouts (1% of HR and SpO2 values missing), impossible values (0.2%: HR 0 or 300), a frozen watch (in `tests/test_gateway.py`: 10 identical readings), no signal (every patient once, 15–30 minutes, e.g. on the Underground), messages sent twice (2% of batches, a lost acknowledgement) and late delivery (everything buffered during no signal).
 
 ## Columns (live system and model)
 

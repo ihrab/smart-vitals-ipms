@@ -16,11 +16,11 @@ Produced by `experiments/external_eicu.py`. The model and its Critical threshold
 
 ## 2. Are the simulator's resting vitals realistic?
 
-Simulator: 12 demo patients, 10 daytime hours each. Real data: hours labelled Normal.
+Simulator: 6 demo patients, 10 daytime hours each. Real data: hours labelled Normal.
 
 | source                             | heart_rate median [IQR]   | spo2 median [IQR]   | systolic_bp median [IQR]   | temperature median [IQR]   |
 |:-----------------------------------|:--------------------------|:--------------------|:---------------------------|:---------------------------|
-| Simulator (home, my patients)      | 71.0 [67.0-77.0]          | 97.0 [96.0-97.0]    | 138.5 [134.5-147.5]        | 36.6 [36.5-36.8]           |
+| Simulator (home, my patients)      | 73.0 [68.0-80.5]          | 97.0 [95.0-98.0]    | 144.0 [139.0-147.5]        | 36.6 [36.4-36.8]           |
 | Challenge 2019 (ICU, Normal hours) | 83.0 [72.0-94.0]          | 98.0 [96.0-99.5]    | 123.0 [109.0-139.0]        | 36.9 [36.4-37.3]           |
 | eICU demo (ICU, Normal hours)      | 83.8 [72.1-96.1]          | 97.1 [95.2-98.8]    | 123.0 [109.2-139.2]        | 37.2 [36.7-37.6]           |
 

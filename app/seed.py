@@ -2,7 +2,8 @@
 
     python -m app.seed            # password from the SEED_PASSWORD environment variable (.env)
 
-Two clinicians with six patients each, so access control can be shown (R5).
+Two clinicians with three patients each - one Low, one Medium and one High risk (R1) - so access
+control can be shown (R5) without filling the screen.
 """
 import os
 
@@ -14,18 +15,12 @@ CLINICIANS = [("dr.khan", "Dr A. Khan"), ("dr.patel", "Dr S. Patel")]
 
 # patient ID, clinician (0 or 1), conditions, recent admission, age band
 PATIENTS = [
-    ("P001", 0, ["hypertension"], False, "60-69"),
-    ("P002", 0, ["diabetes", "hypertension"], False, "50-59"),
-    ("P003", 0, ["copd"], False, "70-79"),
-    ("P004", 0, ["arrhythmia"], False, "60-69"),
-    ("P005", 0, ["heart failure", "hypertension"], True, "80-89"),
-    ("P006", 0, ["diabetes"], False, "40-49"),
-    ("P007", 1, ["hypertension"], False, "50-59"),
-    ("P008", 1, ["diabetes", "arrhythmia", "hypertension"], False, "70-79"),
-    ("P009", 1, ["hypertension", "arrhythmia"], False, "60-69"),
-    ("P010", 1, ["copd", "hypertension"], False, "70-79"),
-    ("P011", 1, [], False, "30-39"),
-    ("P012", 1, ["diabetes"], False, "60-69"),
+    ("P001", 0, ["hypertension"], False, "60-69"),                      # Low
+    ("P002", 0, ["diabetes", "hypertension"], False, "50-59"),          # Medium
+    ("P003", 0, ["copd"], False, "70-79"),                              # High
+    ("P004", 1, [], False, "30-39"),                                    # Low
+    ("P005", 1, ["arrhythmia"], False, "60-69"),                        # Medium
+    ("P006", 1, ["heart failure", "hypertension"], True, "80-89"),      # High
 ]
 
 

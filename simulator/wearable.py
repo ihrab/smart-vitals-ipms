@@ -54,7 +54,7 @@ class Patient:
         h = when.hour + when.minute / 60
         if h < 7 or h >= 23:
             return "sleeping"
-        if 18 <= h < 18.5 and self.pid in ("P007", "P011", "P002"):
+        if 18 <= h < 18.5 and self.pid in ("P002", "P004"):
             return "exercise"
         if 8 <= h < 9 or 17 <= h < 18:
             return "walking"

@@ -4,9 +4,9 @@ Ten minutes, live. Rehearse with a timer at least three times, and **record a ba
 
 ## Before the session (10 minutes earlier)
 1. Fresh data: `python -m app.seed` (on a new database) then start the API: `uvicorn app.main:app --host 127.0.0.1 --port 8000` (or `docker compose up`).
-2. History: `python -m simulator.run --hours 6 --no-live`.
-3. Dashboard: `streamlit run dashboard/app.py` → log in as Dr Khan in one browser window and Dr Patel in a private window.
-4. Keep the terminal for the live run ready: `python -m simulator.run --hours 0 --speed 10 --demo` (not started yet).
+2. Start the feed: `python -m simulator.run --hours 6 --speed 6 --demo 18`: 6 calm hours of history, then live readings every 10 s; P003's emergency starts about 3 minutes later (18 ticks), so start it just before the demo section.
+3. Dashboard: `streamlit run dashboard/app.py` → log in as Dr Khan in one browser window and Dr Patel in a private window. On the Patients page choose the **1 h** range, so the live readings fill the charts.
+4. With the feed running beforehand instead, use `--demo 60` and time it so the emergency starts during minute 3-4.
 
 ## The ten minutes
 
@@ -14,12 +14,12 @@ Ten minutes, live. Rehearse with a timer at least three times, and **record a ba
 |---|---|---|
 | 0–1 | **Problem:** MedLink's patients with chronic conditions, monitored 24/7 anywhere; the system in one sentence | Title slide |
 | 1–3 | **Architecture and two key decisions:** split edge/cloud (ADR 2) and the model choice (ADR 1) | `docs/architecture.png`; the edge-vs-cloud table: cloud-only never warned the patient without signal |
-| 3–7 | **Live demo** (start the live simulator now) | Dashboard |
-| | (a) P003 (COPD) deteriorates **with no signal**: the terminal shows *PHONE ALARM ... no signal: buffered*; when the signal returns, the alert appears on Dr Khan's dashboard with the reason and location | Terminal + alerts tab |
-| | (b) P008 (Dr Patel's patient) becomes Critical: the alert shows patient ID, vitals, time and NEWS2 points; Dr Khan **cannot** see it; Dr Patel can, and acknowledges it | Two windows; try `/patients/P008` as Dr Khan → 403 |
-| | (c) Trends: P003's SpO2 and HR charts with the episode marked | Patient trends tab |
-| | (d) Thresholds: raise P001's SpO2 limit; only P001 is affected; the change appears in the audit log | Thresholds + audit tabs |
-| | (e) Robustness: point to the "sensor errors set aside" and "dropout" counts under the charts; mention 42 automatic tests | Patient trends caption, `pytest` output |
+| 3–7 | **Live demo** (data arriving: the green **Live** dot, readings measured seconds ago; every patient Stable) | Patients page |
+| | (a) P003 (COPD) deteriorates **with no signal**: the terminal shows *PHONE ALARM ... no signal: buffered*; when the signal returns, P003 turns red in Dr Khan's list and the alert appears with the reason; acknowledge it | Terminal + Patients page |
+| | (b) Access control: Dr Patel sees only P004-P006 and **not** P003's alert; asking the API for P003 as Dr Patel is refused and shows up in the activity log | Two windows; `/patients/P003` as Dr Patel → 403 |
+| | (c) Trends: P003's oxygen falling through the dashed 88% limit, HR rising; dots mark the readings that need attention | Patients page, P003 |
+| | (d) Limits: open "Alert limits for this patient" on P001, raise the SpO2 limit; only P001 is affected; the change appears in the activity log | Patients page + Activity log |
+| | (e) Accuracy: 95% / 91% / 95% of Critical readings caught on three test sets, the confusion matrix, and the live check on the readings just received; mention 42 automatic tests | Accuracy page, `pytest` output |
 | 7–9 | **Results:** recall for Critical 0.948 / 0.906 / 0.953 on three test sets; the threshold trade-off; fairness; the honest limitation (labels from a rule, ICU vs home) | `figures/confusion_matrices.png`, `figures/threshold_tradeoff.png` |
 | 9–10 | **Ethics and next steps:** UK GDPR and data minimisation (location only in emergencies), SpO2 bias in darker skin, alarm fatigue, not a medical device; next: real home wearable data, per-device keys, PostgreSQL | One slide |
 

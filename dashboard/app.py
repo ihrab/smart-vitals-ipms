@@ -2,27 +2,91 @@
 
 Everything comes from the API, using the clinician's own log-in token: the dashboard has no
 database access of its own, so it can never show a patient the API would refuse (R5).
+
+Pages:
+  Patients      my patients on the left; the chosen patient's vitals, charts and limits on the right
+  Alerts        every alert for my patients, newest first, with Acknowledge
+  Accuracy      how well the early-warning check did on test patients, and on today's live readings
+  Activity log  the audit trail of what I did (log-ins, views, limit changes)
 """
+import html
+import json
 import os
 import sys
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
 import src.settings  # noqa: E402,F401  (reads .env)
+from src.features import FRESH_FOR  # noqa: E402
+from src.news2 import BANDS, label, points  # noqa: E402
 
 import altair as alt  # noqa: E402
+import numpy as np  # noqa: E402
 import pandas as pd  # noqa: E402
 import requests  # noqa: E402
 import streamlit as st  # noqa: E402
 
 API = os.environ.get("API_URL", "http://127.0.0.1:8000")
-VITALS = {"heart_rate": "Heart rate (bpm)", "spo2": "SpO2 (%)", "systolic_bp": "Systolic BP (mmHg)",
-          "temperature": "Temperature (°C)", "glucose": "Glucose (mg/dL)"}
-COLOURS = {"Normal": "#2e7d32", "Warning": "#f9a825", "Critical": "#c62828", "Unknown": "#9e9e9e"}
+TZ = "Europe/London"
+VITALS = {"heart_rate": ("Heart rate", "bpm"), "spo2": ("Oxygen (SpO2)", "%"), "systolic_bp": ("Blood pressure", "mmHg"),
+          "temperature": ("Temperature", "°C"), "glucose": ("Glucose", "mg/dL")}
+LIMITS = [("hr_low", "heart_rate", "Heart rate below"), ("hr_high", "heart_rate", "Heart rate above"),
+          ("spo2_low", "spo2", "SpO2 below"), ("sbp_low", "systolic_bp", "Systolic BP below"),
+          ("sbp_high", "systolic_bp", "Systolic BP above"), ("temp_high", "temperature", "Temperature above"),
+          ("glucose_low", "glucose", "Glucose below"), ("glucose_high", "glucose", "Glucose above")]
+STATE_COLOUR = {"Alert": "#c62828", "Check": "#b26a00", "Stable": "#2e7d32", "No signal": "#8a94a6"}
+STATE_DOT = {"Alert": "🔴", "Check": "🟡", "Stable": "🟢", "No signal": "⚪"}
+STATUS_COLOUR = {"Normal": "#2e7d32", "Warning": "#e08a00", "Critical": "#c62828"}
+SOURCE = {"model": "Early-warning score", "clinician threshold": "Patient's own limit", "phone (edge)": "Patient's phone"}
+ORDER = ["Normal", "Warning", "Critical"]
+NO_SIGNAL = pd.Timedelta(minutes=5)       # nothing measured for this long: the phone is probably offline
 
 st.set_page_config(page_title="Smart Vitals", page_icon="🩺", layout="wide")
 
+st.markdown("""<style>
+.block-container {padding-top: 1.2rem; max-width: 1400px}
+[data-testid="stSidebarCollapsedControl"] {display: none}
+.sv-brand {font-size: 1.6rem; font-weight: 750; color: #0b2545; line-height: 1.2}
+.sv-sub {color: #6b7785; font-size: .88rem}
+.sv-live {text-align: right; font-size: .85rem; color: #6b7785; line-height: 1.5}
+.sv-dot {display: inline-block; width: 9px; height: 9px; border-radius: 50%; background: #2e7d32; margin-right: 6px;
+         animation: sv-pulse 2s infinite}
+.sv-dot.off {background: #8a94a6; animation: none}
+@keyframes sv-pulse {0% {box-shadow: 0 0 0 0 rgba(46,125,50,.5)} 70% {box-shadow: 0 0 0 8px rgba(46,125,50,0)}
+                     100% {box-shadow: 0 0 0 0 rgba(46,125,50,0)}}
+.sv-label {font-size: .72rem; font-weight: 700; color: #6b7785; text-transform: uppercase; letter-spacing: .06em;
+           margin: 4px 0 8px}
+.sv-under {font-size: .75rem; color: #8a94a6; margin: -10px 0 10px 4px}
+[class*="st-key-pick_"] button {padding: 10px 14px}
+[class*="st-key-pick_"] button > div {justify-content: flex-start; width: 100%}
+.sv-pid {font-size: 1.6rem; font-weight: 750; color: #0b2545; margin-right: 8px; vertical-align: middle}
+.sv-pill {display: inline-block; padding: 2px 10px; border-radius: 999px; font-size: .75rem; font-weight: 650;
+          margin-right: 6px; vertical-align: middle}
+.sv-pill.High {background: #fde8e8; color: #9b1c1c} .sv-pill.Medium {background: #fff1dc; color: #8a4f06}
+.sv-pill.Low {background: #e8f0fb; color: #0b4a8f}
+.sv-cards {display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; margin: 14px 0 6px}
+.sv-card {background: #fff; border: 1px solid #e2e7ee; border-radius: 12px; padding: 12px 14px}
+.sv-card-lab {font-size: .78rem; color: #6b7785}
+.sv-card-val {font-size: 1.9rem; font-weight: 700; font-variant-numeric: tabular-nums; line-height: 1.25}
+.sv-unit {font-size: .8rem; color: #8a94a6; font-weight: 500; margin-left: 4px}
+.sv-card-foot {font-size: .72rem; color: #8a94a6}
+.ok {color: #1f2933} .warn {color: #b26a00} .crit {color: #c62828} .muted {color: #b0b7c1}
+.sv-alert {background: #fff5f5; border: 1px solid #f3c5c5; border-left: 5px solid #c62828; border-radius: 10px;
+           padding: 10px 14px; margin: 10px 0 4px}
+.sv-alert.done {background: #fff; border-color: #e2e7ee; border-left-color: #8a94a6}
+.sv-alert-title {font-weight: 650; color: #1f2933}
+.sv-alert-why {font-size: .9rem; color: #374151; margin-top: 2px}
+.sv-alert-meta {font-size: .78rem; color: #6b7785; margin-top: 4px}
+.sv-stat {background: #fff; border: 1px solid #e2e7ee; border-radius: 12px; padding: 16px 18px; height: 100%}
+.sv-stat-big {font-size: 2.3rem; font-weight: 750; color: #0b2545; line-height: 1.1}
+.sv-stat-row {display: flex; justify-content: space-between; font-size: .85rem; color: #4a5563;
+              border-top: 1px solid #f0f2f5; padding-top: 5px; margin-top: 5px}
+.sv-key {font-size: .8rem; color: #6b7785; margin: 2px 0 6px}
+</style>""", unsafe_allow_html=True)
 
+
+# ---------- helpers ----------
 def call(method, path, **kwargs):
     headers = {"Authorization": "Bearer " + st.session_state.get("token", "")}
     r = requests.request(method, API + path, headers=headers, timeout=15, **kwargs)
@@ -33,112 +97,394 @@ def call(method, path, **kwargs):
     return r.json()
 
 
+def readings(pid, hours):
+    data = pd.DataFrame(call("GET", f"/patients/{pid}/readings", params={"hours": hours}))
+    if not data.empty:
+        data["time"] = pd.to_datetime(data.measured_at, utc=True)
+    return data
+
+
+def latest(data, vital):
+    """Most recent known value of one vital sign, and when it was measured."""
+    if data.empty or vital not in data:
+        return None, None
+    known = data.dropna(subset=[vital])
+    return (None, None) if known.empty else (known[vital].iloc[-1], known.time.iloc[-1])
+
+
+def normal_range(vital):
+    """The band where NEWS2 gives 0 points (shaded on the charts)."""
+    lower = -np.inf
+    for upper, score in BANDS[vital]:
+        if score == 0:
+            return lower, upper
+        lower = upper
+
+
+def tone(vital, value):
+    """Colour for a value: normal, amber (1-2 NEWS2 points) or red (3 points)."""
+    if value is None or pd.isna(value):
+        return "muted"
+    score = int(points([value], vital).iloc[0])
+    return "ok" if score == 0 else "warn" if score < 3 else "crit"
+
+
+def ago(when):
+    seconds = max((pd.Timestamp.now(tz="UTC") - pd.Timestamp(when)).total_seconds(), 0)
+    if seconds < 90:
+        return f"{seconds:.0f} s ago"
+    if seconds < 5400:
+        return f"{seconds / 60:.0f} min ago"
+    return f"{seconds / 3600:.1f} h ago"
+
+
+def local(when, fmt="%d %b %H:%M"):
+    return pd.Timestamp(when).tz_convert(TZ).strftime(fmt)
+
+
+def when_for_chart(when):
+    """A time in the form Vega-Lite expects for a time-axis range."""
+    t = pd.Timestamp(when).tz_convert("UTC")
+    return alt.DateTime(year=t.year, month=t.month, date=t.day, hours=t.hour, minutes=t.minute,
+                        seconds=t.second, utc=True)
+
+
+def state(p):
+    """One word for how the patient is: Alert, Check, Stable or No signal."""
+    if p["open_alerts"]:
+        return "Alert"
+    if not p["last_reading"] or pd.Timestamp.now(tz="UTC") - pd.Timestamp(p["last_reading"]) > NO_SIGNAL:
+        return "No signal"
+    return "Check" if p["last_status"] in ("Warning", "Critical") else "Stable"
+
+
+def conditions(p):
+    text = ", ".join(c.upper() if c == "copd" else c for c in p["conditions"].split(", "))
+    return html.escape(text[:1].upper() + text[1:])
+
+
+def state_pill(word):
+    colour = STATE_COLOUR[word]
+    return f'<span class="sv-pill" style="background:{colour}1a;color:{colour}">● {word}</span>'
+
+
 # ---------- log in ----------
 if "token" not in st.session_state:
-    st.title("🩺 Smart Vitals · MedLink clinician log-in")
-    st.caption("Prototype for CMS22301. Simulated patients only: not a medical device.")
-    with st.form("login"):
-        user = st.text_input("Username")
-        password = st.text_input("Password", type="password")
-        if st.form_submit_button("Log in"):
-            r = requests.post(API + "/auth/login", json={"username": user, "password": password}, timeout=15)
-            if r.ok:
-                st.session_state.update(token=r.json()["token"], name=r.json()["display_name"])
-                st.rerun()
-            st.error("Wrong username or password.")
+    _, middle, _ = st.columns([1, 1.1, 1])
+    with middle:
+        st.markdown('<div style="height:9vh"></div><div class="sv-brand">🩺 Smart Vitals</div>'
+                    '<div class="sv-sub" style="margin-bottom:18px">Remote patient monitoring · '
+                    'MedLink Community Health Trust</div>', unsafe_allow_html=True)
+        with st.form("login"):
+            user = st.text_input("Username")
+            password = st.text_input("Password", type="password")
+            if st.form_submit_button("Log in", type="primary", use_container_width=True):
+                r = requests.post(API + "/auth/login", json={"username": user, "password": password}, timeout=15)
+                if r.ok:
+                    st.session_state.update(token=r.json()["token"], name=r.json()["display_name"])
+                    st.rerun()
+                st.error("Wrong username or password.")
+        st.caption("Prototype for CMS22301. Simulated patients only: not a medical device.")
     st.stop()
 
-# ---------- sidebar: my patients ----------
-patients = call("GET", "/patients")
-with st.sidebar:
-    st.subheader(st.session_state["name"])
-    if st.button("Log out"):
-        st.session_state.clear(); st.rerun()
-    st.caption("Your patients (others are hidden from you)")
-    for p in patients:
-        flag = "🔴" if p["open_alerts"] else {"Warning": "🟡", "Critical": "🔴"}.get(p["last_status"], "🟢")
-        st.write(f"{flag} **{p['id']}** · {p['risk_group']} risk · {p['conditions']}")
 
-st.title("🩺 Smart Vitals")
-tab_alerts, tab_patient, tab_limits, tab_audit = st.tabs(["🚨 Alerts", "📈 Patient trends", "⚙️ Alert thresholds", "🧾 Audit log"])
+# ---------- header ----------
+brand, live, out = st.columns([5, 3, 1], vertical_alignment="center")
+brand.markdown('<div class="sv-brand">🩺 Smart Vitals</div>'
+               '<div class="sv-sub">Remote patient monitoring · MedLink Community Health Trust</div>',
+               unsafe_allow_html=True)
 
 
-# ---------- alerts (refresh every 10 s) ----------
-with tab_alerts:
-    @st.fragment(run_every="10s")
-    def alerts_panel():
-        alerts = call("GET", "/alerts", params={"status": "all"})
-        open_alerts = [a for a in alerts if a["status"] == "open"]
-        st.metric("Open alerts", len(open_alerts), help="Escalated after 10 minutes without acknowledgement")
-        if not alerts:
-            st.success("No alerts for your patients.")
-        for a in alerts:
-            when = pd.Timestamp(a["measured_at"]).tz_convert("Europe/London").strftime("%d %b %H:%M")
-            head = f"{'⛔ ESCALATED · ' if a['escalated'] else ''}{a['patient_id']} · {when} · {a['source']}"
-            is_open = a["status"] == "open"
-            with st.container(border=True) if is_open else st.expander(f"✅ {head} (acknowledged)"):
-                if is_open:
-                    st.error(f"**{head}**")
-                st.write(f"**Why:** {a['reason']}")
-                vit = {VITALS.get(k, k): v for k, v in a["vitals"].items() if v is not None}
-                st.write("**Vitals:** " + " · ".join(f"{k} {v:g}" for k, v in vit.items()))
-                st.caption(f"Readings in this episode: {a['readings_in_episode']}"
-                           + (f" · Location (emergency only): {a['location']}" if a.get("location") else ""))
-                if a["status"] == "open" and st.button("Acknowledge", key=f"ack{a['id']}"):
-                    call("POST", f"/alerts/{a['id']}/acknowledge"); st.rerun()
-    alerts_panel()
-
-
-# ---------- trends ----------
-ids = [p["id"] for p in patients]
-with tab_patient:
-    left, right = st.columns([1, 1])
-    pid = left.selectbox("Patient", ids)
-    hours = right.select_slider("Show the last", options=[1, 3, 6, 12, 24], value=6, format_func=lambda h: f"{h} h")
-    info = next(p for p in patients if p["id"] == pid)
-    st.caption(f"{pid} · {info['risk_group']} risk · conditions: {info['conditions']} · age {info['age_band']}"
-               + (" · diabetic (CGM)" if info["diabetic"] else ""))
-    data = pd.DataFrame(call("GET", f"/patients/{pid}/readings", params={"hours": hours}))
-    if data.empty:
-        st.info("No readings yet.")
+@st.fragment(run_every="10s")
+def live_badge():
+    times = [pd.Timestamp(p["last_reading"]) for p in call("GET", "/patients") if p["last_reading"]]
+    if times and pd.Timestamp.now(tz="UTC") - max(times) < pd.Timedelta(minutes=2):
+        line = f'<span class="sv-dot"></span><b>Live</b> · last reading {ago(max(times))}'
     else:
-        data["time"] = pd.to_datetime(data.measured_at, utc=True).dt.tz_convert("Europe/London")
-        long = data.melt(id_vars=["time", "status", "activity"], value_vars=list(VITALS), var_name="vital").dropna(subset=["value"])
-        long["vital"] = long.vital.map(VITALS)
-        shown = [v for v in VITALS.values() if v in set(long.vital)]
-        for vital in shown:
-            part = long[long.vital == vital]
-            line = alt.Chart(part).mark_line(color="#455a64").encode(x=alt.X("time:T", title=None, axis=alt.Axis(format="%H:%M")), y=alt.Y("value:Q", title=vital, scale=alt.Scale(zero=False)))
-            dots = alt.Chart(part[part.status.isin(["Warning", "Critical"])]).mark_circle(size=45).encode(
-                x="time:T", y="value:Q",
-                color=alt.Color("status:N", scale=alt.Scale(domain=list(COLOURS), range=list(COLOURS.values()))),
-                tooltip=[alt.Tooltip("time:T", format="%d %b %H:%M"), "value:Q", "status:N", "activity:N"])
-            st.altair_chart((line + dots).properties(height=150), use_container_width=True)
-        errors = data[data.sensor_error.notna()]
-        st.caption(f"{len(data)} readings · {int((data.status == 'Unknown').sum())} with no usable vitals (dropout) · "
-                   f"{len(errors)} sensor errors set aside, never alerted on")
+        line = '<span class="sv-dot off"></span><b>No live data</b>' + (f" · last {ago(max(times))}" if times else "")
+    st.markdown(f'<div class="sv-live">{line}<br>{html.escape(st.session_state["name"])}</div>', unsafe_allow_html=True)
 
 
-# ---------- thresholds ----------
-with tab_limits:
-    pid_t = st.selectbox("Patient", ids, key="limits_patient")
-    current = call("GET", f"/patients/{pid_t}/thresholds")
-    st.write("Set limits for **this patient only** (R10). Leave a box empty for no limit. "
-             "A lower SpO2 limit also tells the model this patient's target is lower (e.g. COPD, like NEWS2 Scale 2).")
-    fields = [("hr_low", "Heart rate below"), ("hr_high", "Heart rate above"), ("spo2_low", "SpO2 below"),
-              ("sbp_low", "Systolic BP below"), ("sbp_high", "Systolic BP above"), ("temp_high", "Temperature above"),
-              ("glucose_low", "Glucose below"), ("glucose_high", "Glucose above")]
-    with st.form("limits"):
+with live:
+    live_badge()
+if out.button("Log out", use_container_width=True):
+    st.session_state.clear(); st.rerun()
+
+tab_patients, tab_alerts, tab_accuracy, tab_log = st.tabs(["Patients", "Alerts", "Accuracy", "Activity log"])
+
+
+# ---------- patients: list on the left, one patient on the right ----------
+def vital_cards(p, data):
+    cards = []
+    for vital, (name, unit) in VITALS.items():
+        if vital == "glucose" and not p["diabetic"]:
+            continue
+        value, when = latest(data, vital)
+        text = "–" if value is None else f"{value:.1f}" if vital == "temperature" else f"{value:.0f}"
+        if vital == "systolic_bp" and value is not None:
+            diastolic, _ = latest(data, "diastolic_bp")
+            text += f"/{diastolic:.0f}" if diastolic is not None else ""
+        foot = f"measured {ago(when)}" if when is not None else "no recent reading"
+        cards.append(f'<div class="sv-card"><div class="sv-card-lab">{name}</div>'
+                     f'<div class="sv-card-val {tone(vital, value)}">{text}<span class="sv-unit">{unit}</span></div>'
+                     f'<div class="sv-card-foot">{foot}</div></div>')
+    return f'<div class="sv-cards">{"".join(cards)}</div>'
+
+
+def vital_chart(data, vital, limits, x_scale, smooth):
+    """Line = average over each `smooth` period (calmer to read); dots = the actual readings that need attention."""
+    part = data.dropna(subset=[vital])
+    if part.empty:
+        return None
+    trend = part.set_index("time")[vital].resample(smooth).mean().dropna().reset_index()
+    own = [limits[key] for key, v, _ in LIMITS if v == vital and limits.get(key) is not None]
+    values = part[vital].tolist() + own
+    pad = (max(values) - min(values)) * 0.15 or 2
+    domain = [min(values) - pad, max(values) + pad]
+    y = alt.Scale(domain=domain, nice=False, clamp=True)
+    x = alt.X("time:T", title=None, scale=x_scale, axis=alt.Axis(format="%H:%M", grid=False, labelColor="#8a94a6",
+                                                                 tickColor="#e2e7ee", domainColor="#e2e7ee"))
+    low, high = normal_range(vital)
+    band_low, band_high = max(low, domain[0]), min(high, domain[1])
+    layers = []
+    if band_low < band_high:
+        layers.append(alt.Chart(pd.DataFrame({"lo": [band_low], "hi": [band_high]})).mark_rect(
+            color="#2e7d32", opacity=0.07).encode(y=alt.Y("lo:Q", scale=y), y2="hi:Q"))
+    sparse = len(trend) < 30                         # e.g. blood pressure: a few cuff readings a day
+    layers.append(alt.Chart(trend).mark_line(color="#0b5cad", strokeWidth=1.8, interpolate="monotone",
+                                             point=alt.OverlayMarkDef(color="#0b5cad", size=30) if sparse else False).encode(
+        x=x, y=alt.Y(f"{vital}:Q", title=None, scale=y,
+                     axis=alt.Axis(labelColor="#8a94a6", gridColor="#f0f2f5", domain=False, ticks=False, tickCount=4))))
+    flagged = part[part.status.isin(["Warning", "Critical"])]
+    if not flagged.empty:
+        layers.append(alt.Chart(flagged).mark_circle(size=40, opacity=0.9).encode(
+            x="time:T", y=alt.Y(f"{vital}:Q", scale=y),
+            color=alt.Color("status:N", legend=None,
+                            scale=alt.Scale(domain=list(STATUS_COLOUR), range=list(STATUS_COLOUR.values()))),
+            tooltip=[alt.Tooltip("time:T", title="Measured", format="%H:%M:%S"),
+                     alt.Tooltip(f"{vital}:Q", title=VITALS[vital][0]), alt.Tooltip("status:N", title="Status")]))
+    if own:
+        layers.append(alt.Chart(pd.DataFrame({"limit": own})).mark_rule(color="#c62828", strokeDash=[5, 4]).encode(
+            y=alt.Y("limit:Q", scale=y), tooltip=alt.Tooltip("limit:Q", title="This patient's limit")))
+    return alt.layer(*layers).properties(height=170).configure_view(strokeWidth=0)
+
+
+def alert_banner(a):
+    done = a["status"] != "open"
+    title = ("Acknowledged" if done else "Escalated: not acknowledged for 10 minutes" if a["escalated"]
+             else "Needs review")
+    where = f" · location shared (emergency only): {html.escape(a['location'])}" if a.get("location") else ""
+    return (f'<div class="sv-alert {"done" if done else ""}"><div class="sv-alert-title">{a["patient_id"]} · {title}</div>'
+            f'<div class="sv-alert-why">{html.escape(a["reason"])}</div>'
+            f'<div class="sv-alert-meta">Measured {local(a["measured_at"])} ({ago(a["measured_at"])}) · raised by '
+            f'{SOURCE.get(a["source"], a["source"])} · {a["readings_in_episode"]} reading(s) in this episode{where}</div></div>')
+
+
+def limits_form(pid):
+    current = call("GET", f"/patients/{pid}/thresholds")
+    st.caption("For this patient only (R10). Leave a box empty for no limit. A lower SpO2 limit also sets this "
+               "patient's oxygen target (e.g. COPD). Every change is recorded in the activity log.")
+    with st.form(f"limits_{pid}", border=False):
         cols = st.columns(4)
         values = {}
-        for i, (key, label) in enumerate(fields):
-            text = cols[i % 4].text_input(label, value="" if current.get(key) is None else f"{current[key]:g}")
-            values[key] = float(text) if text.strip() else None
-        if st.form_submit_button("Save limits"):
-            call("PUT", f"/patients/{pid_t}/thresholds", json=values)
-            st.success("Saved and written to the audit log.")
+        for i, (key, vital, text) in enumerate(LIMITS):
+            entry = cols[i % 4].text_input(f"{text} ({VITALS[vital][1]})",
+                                           value="" if current.get(key) is None else f"{current[key]:g}")
+            try:
+                values[key] = float(entry) if entry.strip() else None
+            except ValueError:
+                values[key] = "not a number"
+        if st.form_submit_button("Save limits", type="primary"):
+            if "not a number" in values.values():
+                st.error("Please enter numbers only.")
+            else:
+                call("PUT", f"/patients/{pid}/thresholds", json=values)
+                st.success("Saved.")
 
 
-# ---------- audit ----------
-with tab_audit:
-    st.dataframe(pd.DataFrame(call("GET", "/audit")), use_container_width=True, hide_index=True)
+def patient_detail(p):
+    pid = p["id"]
+    st.markdown(f'<span class="sv-pid">{pid}</span><span class="sv-pill {p["risk_group"]}">{p["risk_group"]} risk</span>'
+                f'{state_pill(state(p))}<div class="sv-sub" style="margin-top:4px">{conditions(p)}'
+                f' · age {p["age_band"]} · wears a smartwatch and BP cuff{" and a glucose patch" if p["diabetic"] else ""}'
+                f'</div>', unsafe_allow_html=True)
+    for a in [a for a in call("GET", f"/patients/{pid}/alerts") if a["status"] == "open"]:
+        st.markdown(alert_banner(a), unsafe_allow_html=True)
+        if st.button("Acknowledge", key=f"ack_detail_{a['id']}", type="primary"):
+            call("POST", f"/alerts/{a['id']}/acknowledge"); st.rerun(scope="fragment")
+
+    span = st.segmented_control("Time range", ["1 h", "6 h", "24 h"], default="6 h", key="range",
+                                label_visibility="collapsed") or "6 h"
+    hours = int(span.split()[0])
+    data = readings(pid, hours)
+    if data.empty:
+        st.info("No readings in this period yet.")
+        return
+    st.markdown(vital_cards(p, data), unsafe_allow_html=True)
+    end = pd.Timestamp.now(tz="UTC")
+    x_scale = alt.Scale(domain=[when_for_chart(end - pd.Timedelta(hours=hours)), when_for_chart(end)])
+    st.markdown('<div class="sv-key">Shaded band = normal range · coloured dots = readings that need attention '
+                '(hover for details) · dashed red line = this patient\'s own limit</div>', unsafe_allow_html=True)
+    limits = call("GET", f"/patients/{pid}/thresholds")
+    shown = [v for v in VITALS if v != "glucose" or p["diabetic"]]
+    grid = st.columns(2)
+    for i, vital in enumerate(shown):
+        chart = vital_chart(data, vital, limits, x_scale, {1: "1min", 6: "5min", 24: "15min"}[hours])
+        with grid[i % 2].container(border=True):
+            st.markdown(f"**{VITALS[vital][0]}** <span class='sv-sub'>({VITALS[vital][1]})</span>", unsafe_allow_html=True)
+            if chart is None:
+                st.caption("No readings in this period.")
+            else:
+                st.altair_chart(chart, use_container_width=True)
+    with st.expander("Alert limits for this patient"):
+        limits_form(pid)
+
+
+with tab_patients:
+    @st.fragment(run_every="10s")
+    def patients_page():
+        mine = sorted(call("GET", "/patients"), key=lambda p: p["id"])
+        if st.session_state.get("chosen") not in {p["id"] for p in mine}:
+            st.session_state.chosen = mine[0]["id"]
+        left, right = st.columns([1, 3.2], gap="large")
+        with left:
+            st.markdown('<div class="sv-label">My patients</div>', unsafe_allow_html=True)
+            for p in mine:
+                word = state(p)
+                chosen = p["id"] == st.session_state.chosen
+                if st.button(f"{STATE_DOT[word]}  {p['id']}  ·  {word}", key=f"pick_{p['id']}",
+                             type="primary" if chosen else "secondary", use_container_width=True):
+                    st.session_state.chosen = p["id"]; st.rerun(scope="fragment")
+                st.markdown(f'<div class="sv-under">{p["risk_group"]} risk · {conditions(p)}</div>',
+                            unsafe_allow_html=True)
+            st.caption("Only patients assigned to you are shown.")
+        with right:
+            patient_detail(next(p for p in mine if p["id"] == st.session_state.chosen))
+    patients_page()
+
+
+# ---------- alerts ----------
+with tab_alerts:
+    @st.fragment(run_every="10s")
+    def alerts_page():
+        which = st.segmented_control("Show", ["Open", "All"], default="Open", key="alerts_filter",
+                                     label_visibility="collapsed") or "Open"
+        alerts = call("GET", "/alerts", params={"status": "open" if which == "Open" else "all"})
+        if not alerts:
+            st.success("No open alerts. All your patients are being monitored." if which == "Open" else "No alerts yet.")
+        for a in alerts:
+            st.markdown(alert_banner(a), unsafe_allow_html=True)
+            if a["status"] == "open" and st.button("Acknowledge", key=f"ack_{a['id']}", type="primary"):
+                call("POST", f"/alerts/{a['id']}/acknowledge"); st.rerun(scope="fragment")
+        st.caption("One alert per episode: further worrying readings within 30 minutes are added to the same alert.")
+    alerts_page()
+
+
+# ---------- accuracy ----------
+def matrix_chart(matrix):
+    """Confusion matrix: rows = the reference label, columns = what the system said."""
+    rows = [{"truth": t, "said": s, "count": int(matrix[i][j]),
+             "share": matrix[i][j] / max(sum(matrix[i]), 1)} for i, t in enumerate(ORDER) for j, s in enumerate(ORDER)]
+    table = pd.DataFrame(rows)
+    base = alt.Chart(table).encode(x=alt.X("said:N", sort=ORDER, title="What the system said", axis=alt.Axis(labelAngle=0)),
+                                   y=alt.Y("truth:N", sort=ORDER, title="Reference label"))
+    cells = base.mark_rect(cornerRadius=4).encode(
+        color=alt.Color("share:Q", scale=alt.Scale(range=["#f4f6f9", "#0b5cad"], domain=[0, 1]), legend=None),
+        tooltip=[alt.Tooltip("truth:N", title="Reference"), alt.Tooltip("said:N", title="System"),
+                 alt.Tooltip("count:Q", format=","), alt.Tooltip("share:Q", title="Share of row", format=".1%")])
+    text = base.mark_text(fontSize=14, fontWeight=600).encode(
+        text=alt.Text("count:Q", format=","), color=alt.condition("datum.share > 0.5", alt.value("white"), alt.value("#1f2933")))
+    return (cells + text).properties(height=230).configure_view(strokeWidth=0)
+
+
+def reference_labels(data, limits):
+    """The labelling rule used for the training data (NEWS2-based), on the same values the system saw:
+    each vital carried forward while still fresh, and the patient's own SpO2 target respected."""
+    ref = pd.DataFrame(index=data.index)
+    for vital in BANDS:
+        if vital not in data:
+            continue
+        seen = data.time.where(data[vital].notna()).ffill()
+        ref[vital] = data[vital].ffill().where(data.time - seen <= FRESH_FOR[vital])
+    if "spo2_low" in limits:
+        ref.loc[ref.spo2 >= limits["spo2_low"], "spo2"] = 96.0
+    return label(ref)
+
+
+with tab_accuracy:
+    results = json.loads((ROOT / "models" / "test_results.json").read_text())
+    st.markdown("#### 1 · Tested on patients the system had never seen")
+    st.markdown('<div class="sv-sub">The early-warning check was trained on real, anonymous ICU records (PhysioNet '
+                'Challenge 2019, hospital A). These results come from patients kept aside for testing, a second '
+                'hospital and a second database. The most important number is how many Critical readings it catches.'
+                '</div>', unsafe_allow_html=True)
+    st.write("")
+    for col, (name, r) in zip(st.columns(3), results["tests"].items()):
+        col.markdown(f'<div class="sv-stat"><div class="sv-sub">{name}</div><div class="sv-stat-big">'
+                     f'{r["recall_critical"]:.0%}</div><div class="sv-sub" style="margin-bottom:8px">of Critical readings '
+                     f'caught</div><div class="sv-stat-row"><span>Alerts that were right</span><b>{r["precision_critical"]:.0%}</b>'
+                     f'</div><div class="sv-stat-row"><span>Overall accuracy</span><b>{r["accuracy"]:.1%}</b></div>'
+                     f'<div class="sv-stat-row"><span>Patients · readings</span><b>{r["patients"]:,} · {r["readings"]:,}</b>'
+                     f'</div></div>', unsafe_allow_html=True)
+    st.write("")
+    pick, explain = st.columns([3, 2], gap="large")
+    with pick:
+        which = st.selectbox("Confusion matrix for", list(results["tests"]))
+        st.altair_chart(matrix_chart(results["tests"][which]["confusion"]), use_container_width=True)
+    with explain:
+        st.markdown("**How to read it**")
+        st.markdown("Each row is what the reading really was; each column is what the system said. Numbers on the "
+                    "diagonal are correct. A **Critical reading called Normal** (bottom-left) would be the dangerous "
+                    "mistake. Overall accuracy is high partly because most readings are Normal, which is why the main "
+                    f"measure is the share of Critical readings caught. Alerts fire at a deterioration risk of "
+                    f"{results['critical_threshold']:.0%} or more, chosen on separate validation patients.")
+
+    st.divider()
+    st.markdown("#### 2 · Live check on the readings received")
+    st.markdown('<div class="sv-sub">Every reading your patients sent is labelled again with the same scoring rule '
+                'that labelled the training data, and compared with what the system decided at the time.</div>',
+                unsafe_allow_html=True)
+    span = st.segmented_control("Period", ["1 h", "6 h", "24 h"], default="6 h", key="check_range",
+                                label_visibility="collapsed") or "6 h"
+    checked = []
+    for p in call("GET", "/patients"):
+        data = readings(p["id"], int(span.split()[0]))
+        if data.empty:
+            continue
+        data = data[data.status.isin(ORDER)].reset_index(drop=True)
+        data["reference"] = reference_labels(data, call("GET", f"/patients/{p['id']}/thresholds"))
+        checked.append(data)
+    if not checked:
+        st.info("No readings in this period yet.")
+    else:
+        live_data = pd.concat(checked)
+        truth, said = live_data.reference, live_data.status
+        critical = truth == "Critical"
+        boxes = st.columns(4)
+        boxes[0].metric("Readings checked", f"{len(live_data):,}")
+        boxes[1].metric("Agreement with the rule", f"{(truth == said).mean():.1%}")
+        boxes[2].metric("Critical readings caught", f"{int((critical & (said == 'Critical')).sum())} of {int(critical.sum())}")
+        boxes[3].metric("Extra Critical calls", int(((said == "Critical") & ~critical).sum()),
+                        help="The system said Critical but the rule did not: the price of catching more emergencies")
+        left, right = st.columns([3, 2], gap="large")
+        live_matrix = [[int(((truth == t) & (said == s)).sum()) for s in ORDER] for t in ORDER]
+        left.altair_chart(matrix_chart(live_matrix), use_container_width=True)
+        right.markdown("**Why they can differ**")
+        right.markdown("The system also looks at the trend over the last hours, not just one reading, and uses a "
+                       "lower alert level for Critical on purpose (safety first). On a calm day there may be no "
+                       "Critical readings at all: start the demo emergency to see them appear here.")
+
+
+# ---------- activity log ----------
+with tab_log:
+    log = pd.DataFrame(call("GET", "/audit"))
+    if log.empty:
+        st.info("Nothing recorded yet.")
+    else:
+        log["at"] = pd.to_datetime(log["at"], utc=True).dt.tz_convert(TZ).dt.strftime("%d %b %H:%M:%S")
+        actions = sorted(log.action.unique())
+        chosen = st.multiselect("Show", actions, default=actions)
+        st.dataframe(log[log.action.isin(chosen)][["at", "action", "patient_id", "detail"]], hide_index=True,
+                     use_container_width=True, column_config={"at": "When", "action": "Action",
+                                                              "patient_id": "Patient", "detail": "Detail"})
+        st.caption("Every log-in, patient view, refused access, limit change and acknowledgement is recorded (audit trail).")

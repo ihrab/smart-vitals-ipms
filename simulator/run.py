@@ -1,12 +1,13 @@
-"""Run the IoT-style feed: 12 patients, each with a wearable kit and a phone gateway (R2, R9).
+"""Run the IoT-style feed: 6 patients, each with a wearable kit and a phone gateway (R2, R9).
 
     python -m simulator.run                      # 6 hours of history, then live: 1 reading/min per patient
-    python -m simulator.run --speed 10 --demo    # live 10x faster, with the scripted demo emergencies
+    python -m simulator.run --speed 6 --demo     # live 6x faster; P003's emergency starts after 30 ticks
     python -m simulator.run --hours 6 --no-live  # history only
 
-History mode replays the last few hours quickly so the dashboard has trends. Live mode then sends one
-reading per patient per tick. Every patient also loses signal once (e.g. on the Underground): the
-phone buffers and sends the readings late, which tests R9 end to end.
+History mode replays the last few hours quickly so the dashboard has trends. It is a calm day: nobody
+deteriorates, but every patient loses signal once (e.g. on the Underground), so the phone buffers and
+sends the readings late (R9), and the usual sensor problems still happen. Live mode then sends one
+reading per patient per tick. With --demo, one scripted emergency shows the whole alert path.
 """
 import argparse
 import os
@@ -20,12 +21,9 @@ import src.settings  # noqa: F401  (reads .env)
 from app.seed import PATIENTS
 from edge.gateway import PhoneGateway
 from simulator.wearable import Patient
-from src.risk import risk_group
 
 API = os.environ.get("API_URL", "http://127.0.0.1:8000")
 KEY = os.environ.get("GATEWAY_KEY", "dev-gateway-key")
-RISK_EPISODE_CHANCE = {"High": 0.6, "Medium": 0.3, "Low": 0.1}
-KINDS = {"copd": "copd exacerbation", "diabetes": "hypoglycaemia", "arrhythmia": "fast arrhythmia"}
 
 
 def make_sender(stats, retry_chance=0.02):
@@ -46,20 +44,14 @@ def make_sender(stats, retry_chance=0.02):
 
 
 def build_patients(start, hours, seed):
-    """Patients with their routine; in history of 2 h or more, some deteriorate and everyone loses signal once."""
+    """Patients with their routine; in history of 2 h or more, everyone loses signal once."""
     rng = random.Random(seed)
     minutes = int(hours * 60)
     people = []
-    for i, (pid, _, conditions, admitted, _) in enumerate(PATIENTS):
+    for i, (pid, _, conditions, _, _) in enumerate(PATIENTS):
         p = Patient(pid, conditions, seed=seed + i)
         p.offline = p.offline_end = start - timedelta(days=1)          # no signal loss unless set below
         if minutes >= 120:
-            if rng.random() < RISK_EPISODE_CHANCE[risk_group(conditions, admitted)]:
-                kind = next((KINDS[c] for c in conditions if c in KINDS), "sepsis-like")
-                begin = start + timedelta(minutes=rng.randint(30, minutes - 60))
-                p.episodes.append((begin, begin + timedelta(minutes=rng.randint(30, 50)), kind))
-            if pid == "P011":
-                p.frozen = (start + timedelta(minutes=90), start + timedelta(minutes=115))
             p.offline = start + timedelta(minutes=rng.randint(20, minutes - 40))
             p.offline_end = p.offline + timedelta(minutes=rng.randint(15, 30))
         people.append(p)
@@ -78,20 +70,19 @@ def history(people, gateways, start, minutes):
 
 
 def live(people, gateways, speed, demo, ticks):
+    """With demo set to N: P003 (COPD) deteriorates from tick N and has no signal from tick N+8 to N+14."""
     sim = datetime.now(timezone.utc)
-    if demo:
-        by_id = {p.pid: p for p in people}
-        by_id["P003"].episodes.append((sim + timedelta(minutes=1), sim + timedelta(hours=2), "copd exacerbation"))
-        by_id["P008"].episodes.append((sim + timedelta(minutes=4), sim + timedelta(hours=2), "sepsis-like"))
-        by_id["P006"].episodes.append((sim + timedelta(minutes=6), sim + timedelta(hours=2), "hypoglycaemia"))
+    if demo is not None:
+        p003 = next(p for p in people if p.pid == "P003")
+        p003.episodes.append((sim + timedelta(minutes=demo), sim + timedelta(minutes=demo + 120), "copd exacerbation"))
     tick = 0
     while ticks is None or tick < ticks:
         tick += 1; sim += timedelta(minutes=1)
         real = datetime.now(timezone.utc).replace(microsecond=0)
         for p in people:
             gw = gateways[p.pid]
-            if demo and p.pid == "P003":
-                gw.set_online(not (8 <= tick < 14))         # P003 loses signal during the emergency
+            if demo is not None and p.pid == "P003":
+                gw.set_online(not (demo + 8 <= tick < demo + 14))     # no signal during the emergency
             r = p.reading(sim)
             r["measured_at"] = real.isoformat()
             r["message_id"] = f"{p.pid}-live-{real:%Y%m%d%H%M%S}"
@@ -106,7 +97,8 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--hours", type=float, default=6, help="hours of history to replay first")
     ap.add_argument("--speed", type=float, default=1, help="live ticks per real minute")
-    ap.add_argument("--demo", action="store_true", help="scripted live emergencies for the presentation")
+    ap.add_argument("--demo", type=int, nargs="?", const=30, default=None, metavar="TICKS",
+                    help="scripted emergency for P003 after this many live ticks (default 30)")
     ap.add_argument("--no-live", action="store_true")
     ap.add_argument("--ticks", type=int, default=None, help="stop live mode after this many ticks")
     ap.add_argument("--seed", type=int, default=7)

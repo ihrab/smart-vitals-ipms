@@ -16,7 +16,11 @@ Read this before the demo. Each section: what the part does, the file, and what 
    - builds the model's inputs from the patient's recent readings (`src/features.py`);
    - asks the **model** "Normal, Warning or Critical?";
    - if Critical, or a clinician's limit is broken, or the phone alarmed → **alert** to that patient's clinician, with the vitals, the time and the reason.
-4. **The dashboard** (`dashboard/app.py`) shows the clinician their alerts, charts and limits. It only talks to the API, using the clinician's log-in.
+4. **The dashboard** (`dashboard/app.py`) only talks to the API, using the clinician's log-in. Four pages:
+   - **Patients:** my 3 patients on the left (🟢 Stable, 🟡 Check, 🔴 Alert, ⚪ No signal); click one to see the latest values, any open alert with an Acknowledge button, the charts (shaded band = normal range, dashed red line = this patient's own limit) and their alert limits.
+   - **Alerts:** every alert for my patients, with the reason.
+   - **Accuracy:** the test results on patients the model never saw (from `experiments/accuracy_report.py`), confusion matrices, and a **live check**: every reading just received is labelled again with the NEWS2-based rule and compared with what the system decided.
+   - **Activity log:** the audit trail.
 
 ## 2. The labels: where "Critical" comes from (`src/news2.py`)
 Hospitals use **NEWS2**: each vital sign gets 0–3 "danger points" and they are added up. We use the same bands for heart rate, SpO2, blood pressure and temperature, add glucose for diabetic patients, and leave out breathing rate and consciousness (a watch cannot measure them).
@@ -37,7 +41,7 @@ Hospitals use **NEWS2**: each vital sign gets 0–3 "danger points" and they are
 I played the same day through three designs while a COPD patient had **no signal for 30 minutes** during an emergency:
 - **Cloud only:** the patient was **never warned**, and 30 readings were lost.
 - **Edge only:** warned quickly and sent very little, but the clinician gets **no history or charts**.
-- **Split (mine):** patient warned after 10 minutes with no signal, nothing lost, full history, 77% fewer radio messages than cloud-only.
+- **Split (mine):** patient warned after 10 minutes with no signal, nothing lost, full history, 72% fewer radio messages than cloud-only.
 
 ## 5. Security and privacy
 - Passwords are stored as **hashes** (scrambled, can't be reversed) – `app/security.py`.

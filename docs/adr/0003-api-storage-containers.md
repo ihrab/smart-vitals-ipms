@@ -18,7 +18,7 @@ The system needs an IoT-style ingestion endpoint (R2), storage of readings and a
 
 ## Evidence
 - 42 automatic tests pass (`docs/results/test_run.md`), including T1 (100 readings from 10 patients stored), T4 (HTTP 403 for another clinician's patient) and T10 (a message sent twice is stored once).
-- Processing costs about 12 ms per reading; 6 hours for 12 patients (4,320 readings) is ingested in under a minute.
+- Processing costs about 12 ms per reading; 6 hours for 6 patients (2,160 readings) is ingested in under a minute.
 - Keeping the database outside OneDrive and using WAL cut ingestion time several-fold (a cloud-synced folder made every write slow).
 
 ## Consequences

@@ -86,7 +86,7 @@ def explain(features, p_critical):
     pts = score_table(features).iloc[0]
     parts = [f"{NAMES[v]} {features[v].iloc[0]:g} {UNITS[v]} (+{int(pts[v])})"
              for v in NAMES if v in pts and pts[v] > 0 and pd.notna(features[v].iloc[0])]
-    return (", ".join(parts) or "no single vital out of range") + f"; model P(Critical) {p_critical:.2f}"
+    return (", ".join(parts) or "no single vital out of range") + f"; deterioration risk {p_critical:.0%}"
 
 
 def breaches(features, limits):

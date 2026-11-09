@@ -14,14 +14,14 @@ A Critical reading must alert the assigned clinician with patient ID, vitals and
 ## Decision
 In `app/monitor.py`:
 - **One alert per episode:** a Critical reading within 30 minutes of an open alert is added to it (`readings_in_episode`).
-- **Explained:** each alert lists the vitals and their NEWS2 points plus P(Critical), e.g. *"SpO2 86 % (+3), HR 138 bpm (+3), SBP 86 mmHg (+3); model P(Critical) 0.99"*.
+- **Explained:** each alert lists the vitals and their NEWS2 points plus the model's deterioration risk, e.g. *"SpO2 86 % (+3), HR 138 bpm (+3), SBP 86 mmHg (+3); deterioration risk 99%"*.
 - **Escalated:** an alert not acknowledged after 10 minutes is shown as escalated.
 - **Context:** a high heart rate during exercise, with every other vital normal, does not alert.
 - **Per-patient limits (R10):** a breach of a clinician's limit alerts for that patient only; a lower SpO2 limit also tells the model the patient's target is lower (like NEWS2 Scale 2). Diabetic patients start with a glucose limit of 70 mg/dL and COPD patients with an SpO2 target of 88%.
 - **Sources:** model, clinician threshold, or the phone's own urgent alarm (edge).
 
 ## Evidence
-`tests/test_api.py`: five Critical readings in a row give one alert with `readings_in_episode = 5`, and a new episode two hours later gives a second alert; escalation after 10 minutes; acknowledgement only by the assigned clinician (403 otherwise); a limit for P001 changes alerts for P001 but not P002 (T11); a COPD patient at 89% SpO2 with an 88% target stays Normal. In the 6-hour simulation (12 patients), 4,320 readings - 34 of them Critical - produced 6 alerts: 3 from clinicians' limits (COPD oxygen), 2 from the model (a sepsis-like episode) and 1 frozen-sensor alarm from a phone. Without episodes, the same day would have produced dozens of alerts.
+`tests/test_api.py`: five Critical readings in a row give one alert with `readings_in_episode = 5`, and a new episode two hours later gives a second alert; escalation after 10 minutes; acknowledgement only by the assigned clinician (403 otherwise); a limit for P001 changes alerts for P001 but not P002 (T11); a COPD patient at 89% SpO2 with an 88% target stays Normal. The demo day (6 patients, 6 hours, 2,160 readings) is calm: no Critical readings and no alerts; the only Warning readings are a patient exercising, which the exercise rule keeps from alerting. In the live demo, P003's COPD emergency produced **one** alert from the clinician's SpO2 limit, and the next 17 low readings were added to it (`readings_in_episode = 18`) instead of raising 18 alarms. (An earlier 12-patient run with random episodes gave 6 alerts from 34 Critical readings.)
 
 ## Consequences
 - **Better:** each deterioration produces one actionable, explained alert; patients with a different normal stop raising constant warnings.

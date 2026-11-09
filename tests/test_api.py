@@ -42,7 +42,9 @@ def send(api, *readings):
 
 
 def test_T1_readings_from_ten_patients_are_all_stored(api):
-    batch = [reading(f"P{p:03d}", m, **HEALTHY) for p in range(1, 11) for m in range(10)]
+    for p in range(7, 11):              # the demo has 6 patients: enrol 4 more for this test
+        main.con.execute("INSERT INTO patients VALUES (?, 1, 'Low', 'none', 0, '40-49')", (f"P{p:03d}",))
+    batch =[reading(f"P{p:03d}", m, **HEALTHY) for p in range(1, 11) for m in range(10)]
     send(api, *batch)
     stored = main.con.execute("SELECT COUNT(*) FROM readings").fetchone()[0]
     assert stored == 100
@@ -65,8 +67,8 @@ def test_T4_clinician_cannot_see_another_clinicians_patient(api):
     patel = login(api, "dr.patel")
     for path in ["/patients/P001", "/patients/P001/readings", "/patients/P001/alerts", "/patients/P001/thresholds"]:
         assert api.get(path, headers=patel).status_code == 403
-    assert api.get("/patients/P007", headers=patel).status_code == 200
-    assert {p["id"] for p in api.get("/patients", headers=patel).json()} == {f"P{i:03d}" for i in range(7, 13)}
+    assert api.get("/patients/P004", headers=patel).status_code == 200
+    assert {p["id"] for p in api.get("/patients", headers=patel).json()} == {"P004", "P005", "P006"}
 
 
 def test_T4_no_token_no_access(api):
@@ -172,6 +174,6 @@ def test_phone_alarm_reaches_the_clinician(api):
 def test_every_access_is_audited(api):
     khan = login(api, "dr.khan")
     api.get("/patients/P001", headers=khan)
-    api.get("/patients/P007", headers=khan)       # refused
+    api.get("/patients/P004", headers=khan)       # refused
     actions = [r["action"] for r in api.get("/audit", headers=khan).json()]
     assert "viewed patient" in actions and "refused: not own patient" in actions

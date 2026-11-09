@@ -1,0 +1,89 @@
+{
+  "made": "2026-11-09",
+  "labels": [
+    "Normal",
+    "Warning",
+    "Critical"
+  ],
+  "critical_threshold": 0.25,
+  "tests": {
+    "Unseen patients (hospital A)": {
+      "patients": 800,
+      "readings": 29563,
+      "accuracy": 0.997,
+      "recall_critical": 0.948,
+      "precision_critical": 0.816,
+      "recall_warning": 0.978,
+      "false_critical_per_100_normal": 0.0,
+      "confusion": [
+        [
+          26804,
+          34,
+          0
+        ],
+        [
+          18,
+          2497,
+          37
+        ],
+        [
+          0,
+          9,
+          164
+        ]
+      ]
+    },
+    "Another hospital (hospital B)": {
+      "patients": 4000,
+      "readings": 143418,
+      "accuracy": 0.995,
+      "recall_critical": 0.906,
+      "precision_critical": 0.75,
+      "recall_warning": 0.966,
+      "false_critical_per_100_normal": 0.003,
+      "confusion": [
+        [
+          129223,
+          142,
+          4
+        ],
+        [
+          232,
+          12869,
+          217
+        ],
+        [
+          0,
+          69,
+          662
+        ]
+      ]
+    },
+    "Another database (eICU)": {
+      "patients": 2374,
+      "readings": 139442,
+      "accuracy": 0.991,
+      "recall_critical": 0.953,
+      "precision_critical": 0.698,
+      "recall_warning": 0.965,
+      "false_critical_per_100_normal": 0.001,
+      "confusion": [
+        [
+          123889,
+          786,
+          1
+        ],
+        [
+          202,
+          13578,
+          287
+        ],
+        [
+          0,
+          33,
+          666
+        ]
+      ]
+    }
+  }
+}

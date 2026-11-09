@@ -1,0 +1,14 @@
+# Dashboard look: a calm, light clinical theme (status colours are set in dashboard/app.py)
+[theme]
+base = "light"
+primaryColor = "#0b5cad"
+backgroundColor = "#f4f6f9"
+secondaryBackgroundColor = "#ffffff"
+textColor = "#1f2933"
+font = "sans serif"
+
+[client]
+toolbarMode = "minimal"
+
+[browser]
+gatherUsageStats = false
