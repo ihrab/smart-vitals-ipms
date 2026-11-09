@@ -1,0 +1,54 @@
+{
+  "model": "HistGradientBoostingClassifier (class_weight=balanced, 300 iterations)",
+  "labels": [
+    "Critical",
+    "Normal",
+    "Warning"
+  ],
+  "features": [
+    "heart_rate",
+    "spo2",
+    "systolic_bp",
+    "diastolic_bp",
+    "temperature",
+    "glucose",
+    "hr_change",
+    "spo2_change",
+    "sbp_change",
+    "hr_avg_3",
+    "spo2_avg_3",
+    "sbp_avg_3"
+  ],
+  "critical_threshold": 0.25,
+  "trained_on": "PhysioNet/CinC Challenge 2019, hospital A training patients (CC BY 4.0)",
+  "example_row": {
+    "heart_rate": 155.5,
+    "spo2": 94.5,
+    "systolic_bp": 147.5,
+    "diastolic_bp": null,
+    "temperature": null,
+    "glucose": 263.0,
+    "hr_change": null,
+    "spo2_change": null,
+    "sbp_change": null,
+    "hr_avg_3": 155.5,
+    "spo2_avg_3": 94.5,
+    "sbp_avg_3": 147.5
+  },
+  "test_unseen_patients": {
+    "accuracy": 0.997,
+    "balanced accuracy": 0.975,
+    "F1 (macro)": 0.952,
+    "recall: Critical": 0.948,
+    "precision: Critical": 0.816,
+    "false Critical per 100 Normal": 0.0
+  },
+  "test_other_hospital": {
+    "accuracy": 0.995,
+    "balanced accuracy": 0.957,
+    "F1 (macro)": 0.931,
+    "recall: Critical": 0.906,
+    "precision: Critical": 0.75,
+    "false Critical per 100 Normal": 0.003
+  }
+}

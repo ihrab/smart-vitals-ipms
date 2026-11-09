@@ -5,3 +5,11 @@ matplotlib
 joblib
 jupyter
 pytest
+tabulate
+nbformat
+fastapi
+uvicorn[standard]
+httpx
+requests
+streamlit
+altair

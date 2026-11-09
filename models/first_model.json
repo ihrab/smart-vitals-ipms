@@ -1,0 +1,36 @@
+{
+  "target": "status",
+  "labels": [
+    "Critical",
+    "Normal",
+    "Warning"
+  ],
+  "features": [
+    "heart_rate",
+    "spo2",
+    "systolic_bp",
+    "diastolic_bp",
+    "temperature",
+    "glucose",
+    "hr_change",
+    "spo2_change",
+    "sbp_change",
+    "hr_avg_3",
+    "spo2_avg_3",
+    "sbp_avg_3"
+  ],
+  "example_row": {
+    "heart_rate": 155.5,
+    "spo2": 94.5,
+    "systolic_bp": 147.5,
+    "diastolic_bp": null,
+    "temperature": null,
+    "glucose": 263.0,
+    "hr_change": null,
+    "spo2_change": null,
+    "sbp_change": null,
+    "hr_avg_3": 155.5,
+    "spo2_avg_3": 94.5,
+    "sbp_avg_3": 147.5
+  }
+}
