@@ -26,3 +26,7 @@ Checks:
 - One image (1.11 GB) is built once and used by all three services
 
 To stop: `docker compose down` (the data volume is kept; `docker compose down -v` deletes it).
+
+![Smart Vitals running in Docker](screenshots/docker.png)
+
+The image is made from the live output of the commands above (Docker Desktop's own window could not be captured).
