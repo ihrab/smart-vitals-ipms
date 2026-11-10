@@ -1,0 +1,28 @@
+# T12 – Docker run (R11)
+
+Date: 10 Nov 2026. Machine: ASUS V16 laptop, Windows 11, Docker Desktop 29.9.3 (WSL 2).
+
+Command (from the repo folder, with `.env` filled in from `.env.example`):
+
+```
+docker compose up --build -d
+```
+
+## Result: pass
+
+| Service | State | Ports |
+|---|---|---|
+| api | running (healthy) | 8000 |
+| dashboard | running | 8501 |
+| simulator | running | – |
+
+Checks:
+
+- `GET http://127.0.0.1:8000/health` → `{"status":"ok","model":"HistGradientBoostingClassifier (class_weight=balanced, 300 iterations)","critical_threshold":0.25}`
+- `http://127.0.0.1:8501` (dashboard) → HTTP 200
+- API log: the simulator's `POST /ingest` calls return `200 OK`
+- Database inside the container (`/data/smart_vitals.db`, on the `vitals-data` volume): 13 patients, 1,344 readings in the first minute
+- `id` inside the API container → `uid=1000(smartvitals)`: the services run as an ordinary user, not root (least privilege)
+- One image (1.11 GB) is built once and used by all three services
+
+To stop: `docker compose down` (the data volume is kept; `docker compose down -v` deletes it).

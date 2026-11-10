@@ -15,7 +15,7 @@ Every requirement has at least one test. Automatic tests run with `pytest` (52 p
 | T9 | R9 | Heart rate 250 arrives | Flagged as a sensor error, no Critical alert | `sensor_error = heart_rate=250.0`, no alert (`test_T9_...`); phone also sets it aside (`test_duplicate_and_impossible_values`) | ✅ |
 | T10 | R9 | The same message arrives twice | One alert only | Second copy "duplicate ignored"; 1 reading, 1 alert (`test_T10_...`). Simulator: 89 resends ignored | ✅ |
 | T11 | R10 | Set SpO2 limit 94 for P001 only | Alerts change for P001, not for other patients | P001 alerts at 93%; P002 does not; Dr Patel cannot change it (403) (`test_T11_...`) | ✅ |
-| T12 | R11 | `docker compose up --build` on a clean machine (**manual**) | All services start; the API answers | Files ready (`Dockerfile`, `docker-compose.yml`); run once Docker Desktop is installed, screenshot `docs/results/screenshots/docker.png` | ⏳ |
+| T12 | R11 | `docker compose up --build` on a clean machine (**manual**) | All services start; the API answers | Run 10 Nov 2026: api healthy, dashboard and simulator running, readings stored; evidence `docs/results/docker_run.md` | ✅ |
 
 ## Extra tests (beyond the plan)
 

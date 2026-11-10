@@ -16,7 +16,7 @@ Every requirement and required output from the assessment brief, in the brief's 
 | R8 | Vital-sign trends shown over time (dashboard charts) | `dashboard/app.py`, "Patient trends" tab: a chart per vital, Warning/Critical marked | T6 | [x] |
 | R9 | Missing, delayed or anomalous readings handled gracefully, without false or missing alerts | Phone: impossible values, duplicates, buffering, frozen sensor (`edge/gateway.py`); API: dropouts → "Unknown", late readings by measured time, duplicates by message ID, sensor errors never alert; model handles missing values | T7, T8, T9, T10, `tests/test_gateway.py` | [x] |
 | R10 | An admin or clinician view to set alert thresholds for each patient | "Alert thresholds" tab → `PUT /patients/{id}/thresholds`; SpO2 target respected by the model (like NEWS2 Scale 2); changes audited | T11, `test_copd_target_spo2_is_respected` | [x] |
-| R11 | An architecture that uses emerging-technology principles (edge/cloud split, APIs, microservices, containers), with choices justified | Edge (phone) + cloud (API, model, DB, dashboard), REST API, three Docker services (`docker-compose.yml`); ADRs 2 and 3; measured in `experiments/edge_vs_cloud.py` | T12 | [x] (T12 needs Docker Desktop on the demo laptop) |
+| R11 | An architecture that uses emerging-technology principles (edge/cloud split, APIs, microservices, containers), with choices justified | Edge (phone) + cloud (API, model, DB, dashboard), REST API, three Docker services (`docker-compose.yml`); ADRs 2 and 3; measured in `experiments/edge_vs_cloud.py` | T12 | [x] (T12 passed 10 Nov 2026, `docs/results/docker_run.md`) |
 
 ## What you hand in (required outputs)
 
