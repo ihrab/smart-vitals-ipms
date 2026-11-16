@@ -8,7 +8,8 @@
 ## What it does
 - **Most patients live normal lives** (home, work, out and about) wearing only a **smartwatch or fitness band**: heart rate every minute, SpO2 every 10–30 minutes, re-checked every minute when it looks low. A few are on a **hospital ward** with a bedside monitor (every vital sign). The phone checks and buffers the readings, warns the patient itself if oxygen falls dangerously **even with no signal**, and sends readings to the cloud.
 - **The cloud API** judges each reading with what the device can measure: a gradient-boosting model trained on open ICU data for bedside monitors, and a heart-rate + SpO2 **watch score** for watches (measured: the model sees nothing from watch values alone), keeps every reading and alert per patient, and alerts the assigned clinician with the patient ID, vitals, time and *why*: one alert per episode, escalated if nobody acknowledges it.
-- **Clinicians** log in to a dashboard showing only their own patients: alerts, trend charts, and alert limits they can set for each patient.
+- **Clinicians** log in to a dashboard showing only their own patients: who needs them now (score ring, reason, Acknowledge) at the top, everyone else calm underneath, trend charts, and alert limits they can set for each patient.
+- **Patients** can log in to their own view (an extra feature, R5): their latest readings, their last 24 hours, and whether their care team has been alerted. A patient can never see anyone else's data.
 
 ## Architecture
 ![Architecture](docs/architecture.png)
@@ -52,7 +53,7 @@ Comparison of four models, the threshold trade-off, fairness and the sepsis chec
 cp .env.example .env          # then choose your own SEED_PASSWORD and GATEWAY_KEY
 docker compose up --build
 ```
-API and interactive docs: http://localhost:8000/docs · Dashboard: http://localhost:8501 (log in as `dr.khan` or `dr.patel` with your `SEED_PASSWORD`). For the presentation demo: `SIM_SPEED=10 SIM_DEMO=--demo docker compose up`.
+API and interactive docs: http://localhost:8000/docs · Dashboard: http://localhost:8501 (log in as `dr.khan`, `dr.patel` or `dr.ahmed` with your `SEED_PASSWORD`; patients log in as `p001` to `p013` with the same demo password). The demo patients have made-up names. For the presentation demo: `SIM_SPEED=10 SIM_DEMO=--demo docker compose up`.
 
 **Option B: on your own computer (Python 3.12)**
 ```bash

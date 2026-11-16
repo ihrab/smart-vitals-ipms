@@ -27,7 +27,8 @@ CREATE TABLE IF NOT EXISTS sessions (
     expires_at   TEXT NOT NULL
 );
 CREATE TABLE IF NOT EXISTS patients (
-    id           TEXT PRIMARY KEY,         -- pseudonymous ID, e.g. P001: no names or addresses (R7)
+    id           TEXT PRIMARY KEY,         -- pseudonymous ID, e.g. P001: no addresses or dates of birth (R7)
+    name         TEXT,                     -- made-up demo name (clinicians need a name to call the patient)
     clinician_id INTEGER NOT NULL REFERENCES clinicians(id),
     risk_group   TEXT NOT NULL CHECK (risk_group IN ('Low', 'Medium', 'High')),   -- R1
     conditions   TEXT NOT NULL,
@@ -72,6 +73,16 @@ CREATE TABLE IF NOT EXISTS thresholds (
     updated_by  INTEGER REFERENCES clinicians(id),
     updated_at  TEXT
 );
+CREATE TABLE IF NOT EXISTS patient_accounts (     -- patient-facing view: a patient sees only their own data (R5)
+    username      TEXT PRIMARY KEY,
+    patient_id    TEXT UNIQUE NOT NULL REFERENCES patients(id),
+    password_hash TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS patient_sessions (
+    token        TEXT PRIMARY KEY,
+    patient_id   TEXT NOT NULL REFERENCES patients(id),
+    expires_at   TEXT NOT NULL
+);
 CREATE TABLE IF NOT EXISTS audit (
     id           INTEGER PRIMARY KEY,
     at           TEXT NOT NULL,
@@ -92,7 +103,8 @@ def connect(path=None):
     con.execute("PRAGMA journal_mode = WAL")       # readers (dashboard) do not block the writer (API)
     con.execute("PRAGMA synchronous = NORMAL")     # safe with WAL, far fewer slow disk flushes
     con.executescript(SCHEMA)
-    for table, column, kind in [("patients", "device", "TEXT NOT NULL DEFAULT 'smartwatch'"), ("readings", "score", "INTEGER")]:
+    for table, column, kind in [("patients", "device", "TEXT NOT NULL DEFAULT 'smartwatch'"), ("readings", "score", "INTEGER"),
+                                ("patients", "name", "TEXT")]:
         if column not in [r["name"] for r in con.execute(f"PRAGMA table_info({table})")]:
             con.execute(f"ALTER TABLE {table} ADD COLUMN {column} {kind}")     # databases made before this column
     return con

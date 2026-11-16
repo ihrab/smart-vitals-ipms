@@ -32,6 +32,7 @@ Every requirement has at least one test. Automatic tests run with `pytest` (52 p
 | `tests/test_wearable.py` (6 tests) | Each device sends only what it can measure; SpO2 re-checked every minute when low; smartwatch off charging; home/work routine |
 | `experiments/watch_model.py` | What a watch alone can detect: full model vs watch model vs watch score (`docs/results/watch_model.md`) |
 | `tests/test_contract.py` (10 tests) | The seams (ADR 7): the adapter renames `SpO2` and converts mmol/L glucose; an unknown field is rejected loudly and nothing is half-stored; one bad reading does not block a batch; **end to end**, an app-2.0 reading from the phone reaches the clinician's history with SpO2 86.7; a limit change needs a reason and a possible value; the patient list reports when oxygen was last measured |
+| `tests/test_patient_view.py` (5 tests) | Patient view: a patient sees only their own readings; a patient token cannot open clinician endpoints (and a clinician token cannot open `/me`); the patient is told when their care team was alerted; wrong passwords refused and audited; the clinician list carries names and latest values |
 | `tests/test_news2.py` (9 tests) | The labelling rule follows the NEWS2 bands; missing vitals never alert |
 | `tests/test_features.py` (5 tests) | The live system builds the same columns the model was trained on |
 | `experiments/edge_vs_cloud.py` | Edge vs cloud vs split measured on the same day (`docs/results/edge_vs_cloud.md`) |

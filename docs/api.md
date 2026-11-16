@@ -62,6 +62,16 @@ patients; anything else is `403` and is written to the audit log (R5).
 | `PUT /patients/{id}/thresholds` | change them: **`reason` is required**; an impossible limit is refused |
 | `GET /audit` | the audit log of my own actions |
 
+## Patient → API (patient-facing view)
+
+Log in at `POST /auth/patient-login` (demo usernames `p001` to `p013`). The token only opens these, and a clinician
+token cannot open them (`401` both ways):
+
+| Call | What it does |
+|---|---|
+| `GET /me` | the patient's own record: name, device, clinician, last status, `care_team_alerted` |
+| `GET /me/readings?hours=24` | the patient's own readings only; there is no parameter that could name another patient |
+
 `PUT /patients/{id}/thresholds` refuses (`422`, with every problem listed):
 - no reason (the reason goes in the audit log with the change),
 - a limit outside what could be a clinical choice, e.g. `spo2_low` must be 75 to 98, `hr_high` 60 to 200,

@@ -17,6 +17,13 @@ from src.risk import risk_group
 
 CLINICIANS = [("dr.khan", "Dr A. Khan"), ("dr.patel", "Dr S. Patel"), ("dr.ahmed", "Dr R. Ahmed")]
 
+# Made-up names (no real people), so a clinician can say who they are calling. The demo patients
+# log in to the patient view as p001, p002, ... with the same demo password.
+NAMES = {"P001": "Daniel Okafor", "P002": "Aisha Rahman", "P003": "Margaret Hughes", "P004": "Tom Kowalski",
+         "P005": "Priya Shah", "P006": "George Bennett", "P007": "Chloe Martin", "P008": "Kwame Mensah",
+         "P009": "Eileen Murphy", "P010": "Jamie Li", "P011": "Arthur Wilson", "P012": "Fatima Begum",
+         "P013": "Hamid Karimi"}
+
 # patient ID, clinician, conditions, recent admission, age band, device, daily routine
 PATIENTS = [
     ("P001", 0, ["hypertension"], False, "50-59", "fitness band", "worker"),                     # Low
@@ -46,6 +53,9 @@ def seed(con, password):
                     "VALUES (?, ?, ?, ?, ?, ?, ?)",
                     (pid, ids[who], risk_group(conditions, admitted), ", ".join(conditions) or "none",
                      int("diabetes" in conditions), age, device))
+        con.execute("UPDATE patients SET name = ? WHERE id = ? AND name IS NULL", (NAMES[pid], pid))
+        con.execute("INSERT OR IGNORE INTO patient_accounts (username, patient_id, password_hash) VALUES (?, ?, ?)",
+                    (pid.lower(), pid, hash_password(password)))
         limits = starting_limits(conditions, device)
         if limits:
             con.execute(f"INSERT OR IGNORE INTO thresholds (patient_id, {', '.join(limits)}, updated_by, updated_at) "
@@ -70,4 +80,4 @@ if __name__ == "__main__":
     if not password:
         raise SystemExit("Set SEED_PASSWORD first (see .env.example)")
     seed(db.connect(), password)
-    print("Seeded", len(CLINICIANS), "clinicians and", len(PATIENTS), "patients into", db.DB_PATH)
+    print("Seeded", len(CLINICIANS), "clinicians and", len(PATIENTS), "patients (with patient log-ins) into", db.DB_PATH)

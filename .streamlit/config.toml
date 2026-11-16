@@ -1,10 +1,11 @@
-# Dashboard look: a calm, light clinical theme (status colours are set in dashboard/app.py)
+# Dashboard look: a calm, dark, premium theme in the style of wearable health apps (Whoop / Oura):
+# near-black background, soft cards, big thin numbers. Status colours are set in dashboard/app.py.
 [theme]
-base = "light"
-primaryColor = "#0b5cad"
-backgroundColor = "#f4f6f9"
-secondaryBackgroundColor = "#ffffff"
-textColor = "#1f2933"
+base = "dark"
+primaryColor = "#3EE6C1"
+backgroundColor = "#08090C"
+secondaryBackgroundColor = "#111318"
+textColor = "#F2F4F8"
 font = "sans serif"
 
 [client]

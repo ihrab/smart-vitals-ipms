@@ -97,6 +97,16 @@ def clinician(authorization: str = Header(...)):
     return dict(row)
 
 
+def patient_user(authorization: str = Header(...)):
+    """A patient logged in to the patient view. Their token only opens /me/... (never clinician endpoints)."""
+    token = authorization.removeprefix("Bearer ").strip()
+    row = con.execute("SELECT p.*, s.expires_at FROM patient_sessions s JOIN patients p ON p.id = s.patient_id "
+                      "WHERE s.token = ?", (token,)).fetchone()
+    if row is None or monitor.parse_time(row["expires_at"]) < datetime.now(timezone.utc):
+        raise HTTPException(401, "please log in")
+    return dict(row)
+
+
 def own_patient(patient_id, me):
     patient = con.execute("SELECT * FROM patients WHERE id = ?", (patient_id,)).fetchone()
     if patient is None:
@@ -145,14 +155,60 @@ def login(body: Login):
     return {"token": token, "expires_at": expires, "display_name": row["display_name"]}
 
 
+@app.post("/auth/patient-login")
+def patient_login(body: Login):
+    row = con.execute("SELECT * FROM patient_accounts WHERE username = ?", (body.username.lower(),)).fetchone()
+    if row is None or not check_password(body.password, row["password_hash"]):
+        monitor.audit(con, "failed patient log-in", detail=body.username); con.commit()
+        raise HTTPException(401, "wrong username or password")
+    token, expires = new_session()
+    con.execute("INSERT INTO patient_sessions VALUES (?, ?, ?)", (token, row["patient_id"], expires))
+    monitor.audit(con, "patient log-in", patient_id=row["patient_id"]); con.commit()
+    name = con.execute("SELECT name FROM patients WHERE id = ?", (row["patient_id"],)).fetchone()["name"]
+    return {"token": token, "expires_at": expires, "display_name": name, "patient_id": row["patient_id"]}
+
+
+@app.get("/me")
+def me_patient(me=Depends(patient_user)):
+    """The patient-facing view: only this patient's own record, latest status and care-team contact."""
+    doctor = con.execute("SELECT display_name FROM clinicians WHERE id = ?", (me["clinician_id"],)).fetchone()
+    last = con.execute("SELECT status, measured_at FROM readings WHERE patient_id = ? ORDER BY measured_at DESC LIMIT 1",
+                       (me["id"],)).fetchone()
+    open_alert = con.execute("SELECT COUNT(*) FROM alerts WHERE patient_id = ? AND status = 'open'", (me["id"],)).fetchone()[0]
+    return {"id": me["id"], "name": me["name"], "device": me["device"], "conditions": me["conditions"],
+            "spo2_target": monitor.thresholds_for(con, me["id"]).get("spo2_low"),
+            "clinician": doctor["display_name"], "last_status": last["status"] if last else None,
+            "last_reading": last["measured_at"] if last else None, "care_team_alerted": bool(open_alert)}
+
+
+@app.get("/me/readings")
+def me_readings(hours: float = 24, me=Depends(patient_user)):
+    """The patient's own readings only: there is no way to ask for another patient's (R5)."""
+    since = datetime.fromtimestamp(datetime.now(timezone.utc).timestamp() - hours * 3600, timezone.utc).isoformat()
+    rows = con.execute("SELECT measured_at, heart_rate, spo2, systolic_bp, diastolic_bp, temperature, glucose, activity, "
+                       "status FROM readings WHERE patient_id = ? AND measured_at >= ? ORDER BY measured_at",
+                       (me["id"], since)).fetchall()
+    return [dict(r) for r in rows]
+
+
 @app.get("/patients")
 def my_patients(me=Depends(clinician)):
     rows = con.execute("""
         SELECT p.*, (SELECT status FROM readings r WHERE r.patient_id = p.id ORDER BY measured_at DESC LIMIT 1) AS last_status,
                (SELECT MAX(measured_at) FROM readings r WHERE r.patient_id = p.id) AS last_reading,
                (SELECT MAX(measured_at) FROM readings r WHERE r.patient_id = p.id AND r.spo2 IS NOT NULL) AS last_spo2,
-               (SELECT COUNT(*) FROM alerts a WHERE a.patient_id = p.id AND a.status = 'open') AS open_alerts
-        FROM patients p WHERE p.clinician_id = ? ORDER BY open_alerts DESC, p.id""", (me["id"],)).fetchall()
+               (SELECT heart_rate FROM readings r WHERE r.patient_id = p.id AND r.heart_rate IS NOT NULL
+                ORDER BY measured_at DESC LIMIT 1) AS latest_heart_rate,
+               (SELECT spo2 FROM readings r WHERE r.patient_id = p.id AND r.spo2 IS NOT NULL
+                ORDER BY measured_at DESC LIMIT 1) AS latest_spo2,
+               (SELECT score FROM readings r WHERE r.patient_id = p.id AND r.score IS NOT NULL
+                ORDER BY measured_at DESC LIMIT 1) AS latest_score,
+               (SELECT activity FROM readings r WHERE r.patient_id = p.id AND r.activity IS NOT NULL
+                ORDER BY measured_at DESC LIMIT 1) AS latest_activity,
+               (SELECT COUNT(*) FROM alerts a WHERE a.patient_id = p.id AND a.status = 'open') AS open_alerts,
+               t.spo2_low AS spo2_target
+        FROM patients p LEFT JOIN thresholds t ON t.patient_id = p.id
+        WHERE p.clinician_id = ? ORDER BY open_alerts DESC, p.id""", (me["id"],)).fetchall()
     return [dict(r) for r in rows]
 
 
