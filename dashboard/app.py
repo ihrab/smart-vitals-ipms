@@ -91,8 +91,9 @@ header[data-testid="stHeader"] {background: transparent}
 .sv-pill {display: inline-block; padding: 3px 12px; border-radius: 999px; font-size: 12px; font-weight: 600;
           margin-right: 6px; vertical-align: middle}
 [class*="st-key-hero_"] {background: #111318; border-radius: 28px; padding: 30px 34px 22px}
-[class*="st-key-card_"] {background: #111318; border-radius: 22px; padding: 22px 22px 10px}
-[class*="st-key-card_"].sv-quiet {background: #0D0F13}
+[class*="st-key-row_"] {background: #111318; border-radius: 16px; padding: 10px 20px; margin-bottom: 2px}
+[class*="st-key-row_"] [data-testid="stElementContainer"] {margin-bottom: 0}
+.sv-dot-s {display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 8px; vertical-align: middle}
 [class*="st-key-tile_"] {background: #111318; border-radius: 20px; padding: 18px 20px 14px}
 .sv-tiles {display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 14px; margin: 14px 0 8px}
 .sv-tile {background: #111318; border-radius: 20px; padding: 18px 20px 14px}
@@ -494,16 +495,15 @@ def attention_card(p):
     with st.container(key=f"hero_{pid}"):
         left, middle, right = st.columns([1.25, 1, 1.15], vertical_alignment="center", gap="large")
         with left:
-            st.markdown(f'<div class="sv-name">{name_of(p)}</div><div class="sv-sub" style="margin-top:8px">{pid} · '
-                        f'{p["age_band"]} · {conditions(p)}<br>{LABELS[p["device"]]} · {where(p)}</div>',
-                        unsafe_allow_html=True)
+            st.markdown(f'<div class="sv-name">{name_of(p)}</div><div class="sv-sub" style="margin:8px 0 14px">{pid} · '
+                        f'{conditions(p)} · {where(p)}</div>', unsafe_allow_html=True)
             buttons = st.columns(2)
             if open_alerts and buttons[0].button("Acknowledge", key=f"ack_hero_{pid}", type="primary",
                                                  use_container_width=True):
                 call("POST", f"/alerts/{open_alerts[0]['id']}/acknowledge"); st.rerun(scope="fragment")
             if buttons[1].button("View patient", key=f"view_hero_{pid}", use_container_width=True):
                 open_patient(pid)
-        middle.markdown(score_ring(p, 220), unsafe_allow_html=True)
+        middle.markdown(score_ring(p, 190), unsafe_allow_html=True)
         with right:
             st.markdown(number("spo2", p.get("latest_spo2"), spo2_target=p.get("spo2_target")) +
                         '<div style="height:18px"></div>' +
@@ -516,22 +516,23 @@ def attention_card(p):
                         unsafe_allow_html=True)
 
 
-def calm_card(p):
+def calm_row(p):
+    """One simple row per patient: name, status, heart rate, oxygen, View."""
     pid = p["id"]
     word = state(p)
-    with st.container(key=f"card_{pid}"):
-        st.markdown(f'<div style="display:flex;justify-content:space-between;align-items:center">'
-                    f'{score_ring(p, 74)}<span style="font-size:12px;font-weight:600;color:{STATE_COLOUR[word]}">'
-                    f'{STATE_WORD[word]}</span></div>'
-                    f'<div style="font-size:19px;font-weight:500;margin-top:14px">{name_of(p)}</div>'
-                    f'<div class="sv-faint">{pid} · {where(p)}</div>'
-                    f'<div style="display:flex;gap:22px;margin-top:14px">'
-                    f'<span class="sv-mid" style="color:{TONE_COLOUR[tone("heart_rate", p.get("latest_heart_rate"))]}">'
-                    f'{fmt("heart_rate", p.get("latest_heart_rate"))}<span class="sv-unit">bpm</span></span>'
-                    f'<span class="sv-mid" style="color:{TONE_COLOUR[tone("spo2", p.get("latest_spo2"), p.get("spo2_target"))]}">'
-                    f'{fmt("spo2", p.get("latest_spo2"))}<span class="sv-unit">%</span></span></div>',
-                    unsafe_allow_html=True)
-        if st.button("View", key=f"view_{pid}", use_container_width=True):
+    hr, spo2 = p.get("latest_heart_rate"), p.get("latest_spo2")
+    with st.container(key=f"row_{pid}"):
+        name, status, beat, oxygen, view = st.columns([3, 2, 1.3, 1.3, 1.1], vertical_alignment="center")
+        name.markdown(f'<div style="font-size:17px;font-weight:500">{name_of(p)}</div>'
+                      f'<div class="sv-faint">{pid} · {where(p)}</div>', unsafe_allow_html=True)
+        status.markdown(f'<span class="sv-dot-s" style="background:{STATE_COLOUR[word]}"></span>'
+                        f'<span style="color:{STATE_COLOUR[word]};font-weight:600;font-size:14px">{STATE_WORD[word]}</span>',
+                        unsafe_allow_html=True)
+        beat.markdown(f'<span class="sv-mid" style="color:{TONE_COLOUR[tone("heart_rate", hr)]}">{fmt("heart_rate", hr)}'
+                      f'<span class="sv-unit">bpm</span></span>', unsafe_allow_html=True)
+        oxygen.markdown(f'<span class="sv-mid" style="color:{TONE_COLOUR[tone("spo2", spo2, p.get("spo2_target"))]}">'
+                        f'{fmt("spo2", spo2)}<span class="sv-unit">%</span></span>', unsafe_allow_html=True)
+        if view.button("View", key=f"view_{pid}", use_container_width=True):
             open_patient(pid)
 
 
@@ -550,14 +551,8 @@ def overview(mine):
         st.markdown(f'<div style="display:flex;justify-content:space-between;align-items:baseline">'
                     f'<div class="sv-label">Everyone else</div><div class="sv-faint">{len(rest)} patients</div></div>',
                     unsafe_allow_html=True)
-        for start in range(0, len(rest), 4):
-            cols = st.columns(4)
-            for col, p in zip(cols, rest[start:start + 4]):
-                with col:
-                    calm_card(p)
-    st.markdown('<div class="sv-faint" style="margin-top:22px">Only patients assigned to you are shown. Ring = '
-                'early-warning score of the latest reading (NEWS2 points; a watch alerts at 4 on two readings in a '
-                'row).</div>', unsafe_allow_html=True)
+        for p in rest:
+            calm_row(p)
 
 
 def patient_detail(p):
@@ -566,9 +561,8 @@ def patient_detail(p):
         st.session_state.pop("chosen", None); st.rerun(scope="fragment")
     word = state(p)
     st.markdown(f'<div class="sv-name" style="margin-top:6px">{name_of(p)}</div>'
-                f'<div class="sv-sub" style="margin-top:8px">{pill(STATE_WORD[word], STATE_COLOUR[word])}'
-                f'{pid} · {p["risk_group"]} risk · {conditions(p)} · age {p["age_band"]} · {LABELS[p["device"]]} · '
-                f'{where(p)}</div>', unsafe_allow_html=True)
+                f'<div class="sv-sub" style="margin:8px 0 6px">{pill(STATE_WORD[word], STATE_COLOUR[word])}'
+                f'{pid} · {conditions(p)} · {LABELS[p["device"]]}</div>', unsafe_allow_html=True)
     for a in [a for a in call("GET", f"/patients/{pid}/alerts") if a["status"] == "open"]:
         st.markdown(alert_banner(a, p.get("name")), unsafe_allow_html=True)
         if st.button("Acknowledge", key=f"ack_detail_{a['id']}", type="primary"):
@@ -602,14 +596,6 @@ def patient_detail(p):
                      f'<div class="sv-big" style="color:{TONE_COLOUR[tone(vital, value, p.get("spo2_target"))]}">{text}'
                      f'<span class="sv-unit">{VITALS[vital][1]}</span></div><div class="sv-tile-foot">{foot}</div></div>')
     st.markdown(f'<div class="sv-tiles">{"".join(tiles)}</div>', unsafe_allow_html=True)
-    missing = [VITALS[v][0].lower() for v in ("systolic_bp", "temperature") if v not in measured(p)]
-    if missing:
-        st.markdown(f'<div class="sv-key">A {LABELS[p["device"]].lower()} does not measure {" or ".join(missing)}, so '
-                    'alerts use heart rate and oxygen; oxygen is re-checked every minute when it looks low.</div>',
-                    unsafe_allow_html=True)
-    st.markdown('<div class="sv-key">Shaded band = normal range · coloured dots = readings that need attention '
-                '(hover for details) · dashed line = this patient\'s own limit · a break in the line = no readings</div>',
-                unsafe_allow_html=True)
     charts(data, p["device"], call("GET", f"/patients/{pid}/thresholds"), hours, measured(p))
     with st.expander("Alert limits for this patient"):
         limits_form(pid)
