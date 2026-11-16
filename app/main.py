@@ -10,11 +10,11 @@ import secrets
 from datetime import datetime, timezone
 from typing import List, Optional
 
-from fastapi import Depends, FastAPI, Header, HTTPException
+from fastapi import Body, Depends, FastAPI, Header, HTTPException
 from pydantic import BaseModel, Field
 
 import src.settings  # noqa: F401  (reads .env)
-from app import db, monitor
+from app import contract, db, monitor
 from app.security import check_password, new_session
 
 GATEWAY_KEY = os.environ.get("GATEWAY_KEY", "dev-gateway-key")     # set a real one in .env
@@ -61,6 +61,25 @@ class Thresholds(BaseModel):
     temp_high: Optional[float] = None
     glucose_low: Optional[float] = None
     glucose_high: Optional[float] = None
+    reason: str = Field("", description="why the limits change: required, it goes in the audit log")
+
+
+# A limit outside these ranges cannot be a sensible clinical choice (e.g. "page if SpO2 below 40")
+POSSIBLE = {"hr_low": (25, 100), "hr_high": (60, 200), "spo2_low": (75, 98), "sbp_low": (60, 130),
+            "sbp_high": (110, 230), "temp_high": (37, 41), "glucose_low": (40, 110), "glucose_high": (140, 500)}
+PAIRS = [("hr_low", "hr_high"), ("sbp_low", "sbp_high"), ("glucose_low", "glucose_high")]
+
+
+def limit_problems(values, reason):
+    problems = [] if reason.strip() else ["a reason is required (it goes in the audit log)"]
+    for key, value in values.items():
+        low, high = POSSIBLE[key]
+        if value is not None and not low <= value <= high:
+            problems.append(f"{key}: {value:g} is not a possible limit (allowed {low} to {high})")
+    for low_key, high_key in PAIRS:
+        if values.get(low_key) is not None and values.get(high_key) is not None and values[low_key] >= values[high_key]:
+            problems.append(f"{low_key} must be below {high_key}")
+    return problems
 
 
 # ---------- who is calling ----------
@@ -95,9 +114,21 @@ def health():
 
 
 @app.post("/ingest", dependencies=[Depends(gateway)])
-def ingest(readings: List[Reading]):
-    """Readings from a phone gateway: one, or a batch sent after the signal came back."""
-    results = [monitor.ingest(con, r.model_dump()) for r in readings]
+def ingest(readings: List[dict] = Body(..., description="readings in the shape of `Reading` (docs/api.md)")):
+    """Readings from a phone gateway: one, or a batch sent after the signal came back.
+    Each reading is adapted (known app changes) and then checked strictly against the contract: a reading
+    that still breaks it is rejected loudly - in its result and in the audit log - never stored half-read."""
+    results = []
+    for raw in readings:
+        reading, notes = contract.adapt(raw)
+        problems = contract.schema_problems(reading)
+        if problems:
+            monitor.audit(con, "rejected reading", patient_id=str(raw.get("patient_id")),
+                          detail=f"{raw.get('message_id')}: {'; '.join(problems)}")
+            results.append({"message_id": raw.get("message_id"), "result": "rejected", "problems": problems})
+            continue
+        result = monitor.ingest(con, Reading(**reading).model_dump())
+        results.append({**result, "adapted": notes} if notes else result)
     con.commit()
     return {"received": len(readings), "results": results}
 
@@ -119,6 +150,7 @@ def my_patients(me=Depends(clinician)):
     rows = con.execute("""
         SELECT p.*, (SELECT status FROM readings r WHERE r.patient_id = p.id ORDER BY measured_at DESC LIMIT 1) AS last_status,
                (SELECT MAX(measured_at) FROM readings r WHERE r.patient_id = p.id) AS last_reading,
+               (SELECT MAX(measured_at) FROM readings r WHERE r.patient_id = p.id AND r.spo2 IS NOT NULL) AS last_spo2,
                (SELECT COUNT(*) FROM alerts a WHERE a.patient_id = p.id AND a.status = 'open') AS open_alerts
         FROM patients p WHERE p.clinician_id = ? ORDER BY open_alerts DESC, p.id""", (me["id"],)).fetchall()
     return [dict(r) for r in rows]
@@ -175,13 +207,19 @@ def get_thresholds(patient_id: str, me=Depends(clinician)):
 
 @app.put("/patients/{patient_id}/thresholds")
 def set_thresholds(patient_id: str, body: Thresholds, me=Depends(clinician)):
-    """R10: alert limits for this patient only. Empty values remove a limit."""
+    """R10: alert limits for this patient only, set by their own clinician with a reason. Empty values remove
+    a limit. Impossible limits are refused (422): a wrong limit could silence a real emergency."""
     own_patient(patient_id, me)
     values = body.model_dump()
+    reason = values.pop("reason")
+    problems = limit_problems(values, reason)
+    if problems:
+        raise HTTPException(422, {"outcome": "invalid", "problems": problems})
     con.execute("INSERT OR REPLACE INTO thresholds (patient_id, " + ", ".join(values) + ", updated_by, updated_at) "
                 "VALUES (?, " + ", ".join("?" * len(values)) + ", ?, ?)",
                 (patient_id, *values.values(), me["id"], datetime.now(timezone.utc).isoformat()))
-    monitor.audit(con, "changed thresholds", me["id"], patient_id, str({k: v for k, v in values.items() if v is not None}))
+    monitor.audit(con, "changed thresholds", me["id"], patient_id,
+                  f"{ {k: v for k, v in values.items() if v is not None} } because: {reason.strip()}")
     con.commit()
     return monitor.thresholds_for(con, patient_id)
 

@@ -122,19 +122,19 @@ def test_T11_threshold_changes_alerts_for_one_patient_only(api):
     khan = login(api, "dr.khan")
     slightly_low = {**HEALTHY, "spo2": 93}
     assert send(api, reading("P001", 0, **slightly_low))[0]["alert_id"] is None      # no limit yet
-    r = api.put("/patients/P001/thresholds", json={"spo2_low": 94}, headers=khan)
+    r = api.put("/patients/P001/thresholds", json={"spo2_low": 94, "reason": "test"}, headers=khan)
     assert r.status_code == 200 and r.json() == {"spo2_low": 94}
     assert send(api, reading("P001", 60, **slightly_low))[0]["alert_id"]              # P001: now alerts
     assert send(api, reading("P002", 60, **slightly_low))[0]["alert_id"] is None      # P002: unchanged
     patel = login(api, "dr.patel")
-    assert api.put("/patients/P001/thresholds", json={"spo2_low": 99}, headers=patel).status_code == 403
+    assert api.put("/patients/P001/thresholds", json={"spo2_low": 98, "reason": "test"}, headers=patel).status_code == 403
 
 
 def test_copd_target_spo2_is_respected(api):
     """A clinician can lower a COPD patient's SpO2 limit (like NEWS2 Scale 2): 89% is then on target."""
     copd_usual = {**HEALTHY, "spo2": 89}
     khan = login(api, "dr.khan")
-    api.put("/patients/P003/thresholds", json={"spo2_low": 88}, headers=khan)
+    api.put("/patients/P003/thresholds", json={"spo2_low": 88, "reason": "COPD target"}, headers=khan)
     result = send(api, reading("P003", 0, **copd_usual))[0]
     assert result["status"] == "Normal" and result["alert_id"] is None
 

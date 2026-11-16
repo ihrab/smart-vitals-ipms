@@ -36,8 +36,9 @@ LIMITS = [("hr_low", "heart_rate", "Heart rate below"), ("hr_high", "heart_rate"
           ("spo2_low", "spo2", "SpO2 below"), ("sbp_low", "systolic_bp", "Systolic BP below"),
           ("sbp_high", "systolic_bp", "Systolic BP above"), ("temp_high", "temperature", "Temperature above"),
           ("glucose_low", "glucose", "Glucose below"), ("glucose_high", "glucose", "Glucose above")]
-STATE_COLOUR = {"Alert": "#c62828", "Check": "#b26a00", "Stable": "#2e7d32", "No signal": "#8a94a6"}
-STATE_DOT = {"Alert": "🔴", "Check": "🟡", "Stable": "🟢", "No signal": "⚪"}
+STATE_COLOUR = {"Alert": "#c62828", "Check": "#b26a00", "Stable": "#2e7d32", "No signal": "#8a94a6",
+                "No oxygen data": "#6a3fb5"}
+STATE_DOT = {"Alert": "🔴", "Check": "🟡", "Stable": "🟢", "No signal": "⚪", "No oxygen data": "🟣"}
 STATUS_COLOUR = {"Normal": "#2e7d32", "Warning": "#e08a00", "Critical": "#c62828"}
 SOURCE = {"model": "Early-warning score", "watch score": "Watch early-warning score",
           "clinician threshold": "Patient's own limit", "phone (edge)": "Patient's phone"}
@@ -154,13 +155,26 @@ def when_for_chart(when):
                         seconds=t.second, utc=True)
 
 
+def oxygen_overdue(p):
+    """Readings still arrive but oxygen has not, for 3 of the device's oxygen intervals (at least 15 min).
+    Silence is a signal: a status of Stable with no oxygen behind it would be a lie by omission (R9)."""
+    every = DEVICES[p["device"]]["spo2"]
+    if not every:
+        return None
+    allowed = pd.Timedelta(minutes=max(15, 3 * every))
+    since = pd.Timestamp.now(tz="UTC") - (pd.Timestamp(p["last_spo2"]) if p.get("last_spo2") else pd.Timestamp(0, tz="UTC"))
+    return since if since > allowed else None
+
+
 def state(p):
-    """One word for how the patient is: Alert, Check, Stable or No signal."""
+    """One word for how the patient is: Alert, Check, Stable, No signal or No oxygen data."""
     if p["open_alerts"]:
         return "Alert"
     if not p["last_reading"] or pd.Timestamp.now(tz="UTC") - pd.Timestamp(p["last_reading"]) > NO_SIGNAL:
         return "No signal"
-    return "Check" if p["last_status"] in ("Warning", "Critical") else "Stable"
+    if p["last_status"] in ("Warning", "Critical"):
+        return "Check"
+    return "No oxygen data" if oxygen_overdue(p) is not None else "Stable"
 
 
 def conditions(p):
@@ -245,12 +259,15 @@ def vital_cards(p, data):
     return f'<div class="sv-cards">{"".join(cards)}</div>'
 
 
-def vital_chart(data, vital, limits, x_scale, smooth):
-    """Line = average over each `smooth` period (calmer to read); dots = the actual readings that need attention."""
+def vital_chart(data, vital, limits, x_scale, smooth, every):
+    """Line = average over each `smooth` period (calmer to read); dots = the actual readings that need attention.
+    A gap in the data stays a gap: the line is never joined across a time with no readings (R8, R9)."""
     part = data.dropna(subset=[vital])
     if part.empty:
         return None
     trend = part.set_index("time")[vital].resample(smooth).mean().dropna().reset_index()
+    longest = max(3 * pd.Timedelta(smooth), pd.Timedelta(minutes=3 * every))
+    trend["segment"] = (trend.time.diff() > longest).cumsum()
     own = [limits[key] for key, v, _ in LIMITS if v == vital and limits.get(key) is not None]
     values = part[vital].tolist() + own
     pad = (max(values) - min(values)) * 0.15 or 2
@@ -268,7 +285,8 @@ def vital_chart(data, vital, limits, x_scale, smooth):
     layers.append(alt.Chart(trend).mark_line(color="#0b5cad", strokeWidth=1.8, interpolate="monotone",
                                              point=alt.OverlayMarkDef(color="#0b5cad", size=30) if sparse else False).encode(
         x=x, y=alt.Y(f"{vital}:Q", title=None, scale=y,
-                     axis=alt.Axis(labelColor="#8a94a6", gridColor="#f0f2f5", domain=False, ticks=False, tickCount=4))))
+                     axis=alt.Axis(labelColor="#8a94a6", gridColor="#f0f2f5", domain=False, ticks=False, tickCount=4)),
+        detail="segment:N"))
     flagged = part[part.status.isin(["Warning", "Critical"])]
     if not flagged.empty:
         layers.append(alt.Chart(flagged).mark_circle(size=40, opacity=0.9).encode(
@@ -308,12 +326,19 @@ def limits_form(pid):
                 values[key] = float(entry) if entry.strip() else None
             except ValueError:
                 values[key] = "not a number"
+        reason = st.text_input("Reason for the change (required, saved in the activity log)",
+                               placeholder="e.g. COPD: prescribed oxygen target 88 to 92%")
         if st.form_submit_button("Save limits", type="primary"):
             if "not a number" in values.values():
-                st.error("Please enter numbers only.")
+                st.error("Enter numbers only.")
             else:
-                call("PUT", f"/patients/{pid}/thresholds", json=values)
-                st.success("Saved.")
+                r = requests.put(API + f"/patients/{pid}/thresholds", json={**values, "reason": reason}, timeout=15,
+                                 headers={"Authorization": "Bearer " + st.session_state.get("token", "")})
+                if r.status_code == 422:
+                    st.error("Not saved: " + "; ".join(r.json()["detail"]["problems"]))
+                else:
+                    r.raise_for_status()
+                    st.success("Saved.")
 
 
 def patient_detail(p):
@@ -327,6 +352,13 @@ def patient_detail(p):
         st.markdown(alert_banner(a), unsafe_allow_html=True)
         if st.button("Acknowledge", key=f"ack_detail_{a['id']}", type="primary"):
             call("POST", f"/alerts/{a['id']}/acknowledge"); st.rerun(scope="fragment")
+    overdue = oxygen_overdue(p)
+    if overdue is not None and state(p) != "No signal":
+        st.markdown(f'<div class="sv-alert"><div class="sv-alert-title">{pid} · No oxygen data for '
+                    f'{overdue.total_seconds() / 60:.0f} min</div><div class="sv-alert-why">Readings are arriving, but '
+                    f'without oxygen (expected every {DEVICES[p["device"]]["spo2"]} min). The status cannot be trusted '
+                    'until oxygen is measured again: check the device or call the patient.</div></div>',
+                    unsafe_allow_html=True)
 
     span = st.segmented_control("Time range", ["1 h", "6 h", "24 h"], default="6 h", key="range",
                                 label_visibility="collapsed") or "6 h"
@@ -351,7 +383,8 @@ def patient_detail(p):
     shown = measured(p)
     grid = st.columns(2)
     for i, vital in enumerate(shown):
-        chart = vital_chart(data, vital, limits, x_scale, {1: "1min", 6: "5min", 24: "15min"}[hours])
+        chart = vital_chart(data, vital, limits, x_scale, {1: "1min", 6: "5min", 24: "15min"}[hours],
+                            DEVICES[p["device"]][vital])
         with grid[i % 2].container(border=True):
             st.markdown(f"**{VITALS[vital][0]}** <span class='sv-sub'>({VITALS[vital][1]})</span>", unsafe_allow_html=True)
             if chart is None:
