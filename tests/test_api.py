@@ -147,6 +147,25 @@ def test_one_alert_per_episode_then_a_new_episode(api):
     assert send(api, reading(WARD, 120, **CRITICAL))[0]["alert_id"]       # 2 hours later: new episode
 
 
+def test_acknowledged_episode_is_not_paged_again_until_an_hour_later(api):
+    """Found in the portal review (17 Nov 2026): after Acknowledge, the next worrying reading raised a NEW alert for
+    the same ongoing problem. Now it joins the acknowledged episode; still abnormal an hour later = one reminder."""
+    first = send(api, reading(WARD, 0, **CRITICAL))[0]["alert_id"]
+    ack_time = (T0 + timedelta(minutes=1)).isoformat()
+    main.con.execute("UPDATE alerts SET status = 'acknowledged', acknowledged_at = ? WHERE id = ?", (ack_time, first))
+    later = [send(api, reading(WARD, m, **CRITICAL))[0]["alert_id"] for m in range(2, 60, 5)]
+    assert later == [None] * len(later)                                  # same episode: no new page
+    assert main.con.execute("SELECT readings_in_episode FROM alerts WHERE id = ?", (first,)).fetchone()[0] == 1 + len(later)
+    reminder = send(api, reading(WARD, 62, **CRITICAL))[0]["alert_id"]
+    assert reminder and "Still abnormal 1 hour after" in main.con.execute(
+        "SELECT reason FROM alerts WHERE id = ?", (reminder,)).fetchone()[0]
+
+
+def test_an_episode_lasts_while_worrying_readings_keep_coming(api):
+    ids = [send(api, reading(WARD, m, **CRITICAL))[0]["alert_id"] for m in range(0, 50, 10)]   # 40 min, never a 30-min gap
+    assert ids[0] and ids[1:] == [None] * 4
+
+
 def test_acknowledge_and_escalation(api):
     alert_id = send(api, reading(WARD, 0, **CRITICAL))[0]["alert_id"]
     main.con.execute("UPDATE alerts SET created_at = ? WHERE id = ?",

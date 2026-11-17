@@ -1,0 +1,49 @@
+# ADR 10: The doctor's portal: a web app in its own container, with the logic on the server
+
+**Status:** accepted
+**Date:** 17 November 2026
+
+## Context
+The Streamlit dashboard (ADRs 3 and 8) worked, but in use it was not good enough for a live clinical setting:
+Streamlit redraws the whole page on every refresh, so the page flickered and jumped, and the logic that decided a
+patient's state lived in the dashboard where it was not tested. An audit on 17 Nov also found real problems that a
+tidy page would have hidden (ADR 9, `tests/test_feed.py`). The client chose the triage board (Act now / Keep an eye
+/ Stable) for the main page and a one-timeline "patient story" for each patient, from four designs.
+
+## Options considered
+- Keep Streamlit and polish it: fastest, but it always redraws the whole page
+- A JavaScript framework (React, Vue) with a build step: smooth, but adds a toolchain and many dependencies
+- **A small single-page app with no framework and no build step, served by its own container**
+
+## Decision
+- **Portal** (`portal/`): plain HTML, CSS and JavaScript (about 700 lines, no libraries). It polls the API every
+  5 s (board) or 10 s (patient page) and **redraws a part of the page only when its data changed**, so nothing
+  flickers and the scroll position and hover line survive a refresh. Charts are drawn as SVG by the portal itself,
+  so a gap in the data stays a gap.
+- **Logic on the server** (`app/insights.py`, endpoints `/overview`, `/patients/{id}/story`, `/accuracy`): the
+  patient's state and its reason, changes from the patient's own usual, sparklines, the timeline's events (alerts,
+  acknowledgements, signal losses the phone covered, charging, rhythm episodes, limit changes) and the score
+  breakdown. All of it is unit-tested; the browser only draws it.
+- **Personal baseline (new):** each measurement is compared with the patient's own median over the previous day,
+  in plain words ("Breathing 24/min (up from usual 16)"). It explains; it never raises or silences an alert.
+- **Own container** (`Dockerfile.portal`): nginx serves the three files and passes API calls to the `api`
+  container. It runs as an ordinary user and never touches the database (the Week 9 "third service").
+- **Security:** a strict Content-Security-Policy (only the portal's own files; no inline scripts or styles, so an
+  injected script cannot run), every value from the server is escaped before it is shown, the token is kept for
+  the browser tab only (sessionStorage), `nosniff`, no referrer, and no caching of stale code.
+- **One view per 30 minutes** is written to the audit log, not one per automatic refresh.
+
+## Evidence
+- `tests/test_portal.py` (9 tests): states, changes from usual, gaps in sparklines, charging and signal-loss
+  events, exercise not flagged, the board shows only my patients, the story is one timeline and its view is audited
+  once, the portal is served with the security policy.
+- Reviewed in the browser on 17 Nov 2026 in a private copy with the scripted emergency: the alert reached the board
+  within seconds of the reading (14:30), Acknowledge moved the patient to Keep an eye, the readings the phone kept
+  during the signal loss joined the acknowledged alert without a new page, and the timeline showed the whole story.
+  Review findings fixed the same day: repeat alerts after Acknowledge (ADR 4 update), audit flooding, exercise
+  shown as "Keep an eye", the hover line lost on refresh, the alert count not updating on other pages.
+
+## Consequences
+- Polling, not push: up to 5-10 s from reading to screen, well inside the 10-minute escalation (ADR 7).
+- No framework means more hand-written code to maintain, but nothing to install, update or audit for the front end.
+- The patient-facing view built earlier was removed: the client does not need a patient portal.

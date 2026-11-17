@@ -1,5 +1,7 @@
 # ADR 3: FastAPI + SQLite + Streamlit, each service in its own container
 
+> **Update 17 Nov 2026:** the Streamlit dashboard was replaced by the doctor's portal, a separate nginx container (ADR 10). The reasons below for FastAPI, SQLite and one container per service still hold.
+
 **Status:** accepted
 **Date:** 9 November 2026
 

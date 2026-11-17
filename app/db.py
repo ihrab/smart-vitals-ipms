@@ -45,6 +45,7 @@ CREATE TABLE IF NOT EXISTS readings (
     received_at  TEXT NOT NULL,
     heart_rate REAL, spo2 REAL, systolic_bp REAL, diastolic_bp REAL, temperature REAL, glucose REAL,
     resp_rate REAL, skin_temp_change REAL, irregular_rhythm INTEGER,   -- modern wearable kit
+    buffered     INTEGER NOT NULL DEFAULT 0,  -- the phone kept it (no signal) and sent it later (R9)
     activity     TEXT,
     status       TEXT,                     -- Normal / Warning / Critical / Unknown
     p_critical   REAL,
@@ -66,7 +67,8 @@ CREATE TABLE IF NOT EXISTS alerts (
     readings_in_episode INTEGER NOT NULL DEFAULT 1,
     acknowledged_by INTEGER REFERENCES clinicians(id),
     acknowledged_at TEXT,
-    location        TEXT                   -- only ever stored with a Critical alert (R7)
+    location        TEXT,                  -- only ever stored with a Critical alert (R7)
+    last_reading_at TEXT                   -- the episode's latest worrying reading (episode = alert + its readings)
 );
 CREATE TABLE IF NOT EXISTS thresholds (
     patient_id  TEXT PRIMARY KEY REFERENCES patients(id),   -- R10: per patient
@@ -98,7 +100,8 @@ def connect(path=None):
     for table, column, kind in [("patients", "device", "TEXT NOT NULL DEFAULT 'smartwatch'"), ("readings", "score", "INTEGER"),
                                 ("patients", "name", "TEXT"), ("patients", "addons", "TEXT NOT NULL DEFAULT ''"),
                                 ("readings", "resp_rate", "REAL"), ("readings", "skin_temp_change", "REAL"),
-                                ("readings", "irregular_rhythm", "INTEGER")]:
+                                ("readings", "irregular_rhythm", "INTEGER"), ("alerts", "last_reading_at", "TEXT"),
+                                ("readings", "buffered", "INTEGER NOT NULL DEFAULT 0")]:
         if column not in [r["name"] for r in con.execute(f"PRAGMA table_info({table})")]:
             con.execute(f"ALTER TABLE {table} ADD COLUMN {column} {kind}")     # databases made before this column
     return con

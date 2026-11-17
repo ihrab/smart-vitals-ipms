@@ -89,7 +89,7 @@ function value(m, latest) {
 async function api(path, options = {}) {
   const r = await fetch(path, { ...options, headers: { "Authorization": "Bearer " + S.token,
                                                       "Content-Type": "application/json", ...(options.headers || {}) } });
-  if (r.status === 401) { logout(); throw new Error("logged out"); }
+  if (r.status === 401) { logout("Your session has ended. Please log in again."); throw new Error("logged out"); }
   if (!r.ok) {
     const e = new Error(`HTTP ${r.status}`);
     e.status = r.status;
@@ -116,10 +116,12 @@ function showApp() {
   $("#who").textContent = S.name || "";
   go();
 }
-function logout() {
+function logout(message) {
   clearTimeout(S.timer); S.gen++;
   sessionStorage.clear(); S.token = null; S.painted = {};
   $("#app").hidden = true; $("#login").hidden = false; $("#view").innerHTML = "";
+  const note = $("#login-error");
+  note.textContent = typeof message === "string" ? message : ""; note.hidden = typeof message !== "string";
   $("#username").focus();
 }
 $("#login-form").addEventListener("submit", async ev => {
@@ -156,6 +158,7 @@ function go() {
 async function tick(gen) {
   try {
     await VIEWS[S.route.view](gen);
+    if (S.route.view !== "board" && S.route.view !== "alerts") await alertCount();
     if (gen === S.gen) online(true);
   } catch (e) {
     if (e.message === "logged out") return;
@@ -165,6 +168,11 @@ async function tick(gen) {
   if (gen === S.gen) S.timer = setTimeout(() => tick(gen), PERIOD[S.route.view]);
 }
 window.addEventListener("hashchange", go);
+
+async function alertCount() {        // the red number on "Alerts", on every page
+  const open = (await api("/alerts?status=open")).length;
+  $("#alert-count").hidden = !open; $("#alert-count").textContent = open;
+}
 let resizeTimer;
 window.addEventListener("resize", () => {
   clearTimeout(resizeTimer);
@@ -453,13 +461,20 @@ function hoverLine(story, t, from, to) {
     while (lo < hi) { const mid = (lo + hi) >> 1; if (t[mid] < target) lo = mid + 1; else hi = mid; }
     return lo > 0 && Math.abs(t[lo - 1] - target) < Math.abs(t[lo] - target) ? lo - 1 : lo;
   };
-  const clear = () => { cross.hidden = true; $$(".tl-label .at", grid).forEach(a => { a.textContent = ""; }); };
+  const clear = () => { S.hoverAt = null; cross.hidden = true; $$(".tl-label .at", grid).forEach(a => { a.textContent = ""; }); };
   grid.addEventListener("mouseleave", clear);
   grid.addEventListener("mousemove", ev => {
-    const box = plot.getBoundingClientRect(), gridBox = grid.getBoundingClientRect();
+    const box = plot.getBoundingClientRect();
     const px = ev.clientX - box.left;
     if (px < 0 || px > box.width || !t.length) { clear(); return; }
-    const when = from + (px / box.width) * (to - from);
+    show(from + (px / box.width) * (to - from));
+  });
+  if (S.hoverAt != null && S.hoverAt >= from && S.hoverAt <= to) show(S.hoverAt);   // keep the line through a refresh
+
+  function show(when) {
+    S.hoverAt = when;
+    const box = plot.getBoundingClientRect(), gridBox = grid.getBoundingClientRect();
+    const px = ((when - from) / (to - from)) * box.width;
     cross.hidden = false;
     cross.style.left = `${box.left - gridBox.left + px}px`;
     label.textContent = new Date(when).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
@@ -478,7 +493,7 @@ function hoverLine(story, t, from, to) {
       at.textContent = m === "irregular_rhythm" ? (v ? "irregular" : "regular") :
         `${m === "skin_temp_change" ? (v >= 0 ? "+" : "") + v.toFixed(1) : v.toFixed(M[m].d)} at ${clock(story.series.t[j])}`;
     }
-  });
+  }
 }
 
 // ---------- alerts ----------

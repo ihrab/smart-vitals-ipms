@@ -9,6 +9,7 @@ The wearable kit sends a reading every minute over Bluetooth. The phone:
      with any vital scoring 3 NEWS2 points, or an urgent one, is sent at once
   5. when there is no signal, keeps everything in a buffer and sends it when the signal returns
   6. attaches the phone's location ONLY to urgent readings, never to routine ones (R7)
+  6b. marks every reading it had to keep because there was no signal (buffered), so the clinician can see it
   7. spots a frozen sensor (10 identical HR + SpO2 readings) and asks for the watch to be checked
 """
 from collections import deque
@@ -55,6 +56,8 @@ class PhoneGateway:
         if urgent:
             self.local_alarms.append((reading["measured_at"], urgent))
             reading.update(edge_alert=True, edge_reason=urgent, location=self.location())
+        if not self.online:
+            reading["buffered"] = True           # kept on the phone: no signal when it was measured
         self.buffer.append(reading)
 
         if urgent or self._any_red(reading) or len(self.buffer) >= self.batch_every:

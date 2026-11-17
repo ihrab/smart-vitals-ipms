@@ -1,0 +1,5 @@
+# The doctor's portal: static files behind nginx, running as an ordinary user (least privilege).
+FROM nginxinc/nginx-unprivileged:1.27-alpine
+COPY portal/nginx.conf /etc/nginx/conf.d/default.conf
+COPY portal/index.html portal/app.css portal/app.js /usr/share/nginx/html/
+EXPOSE 8080

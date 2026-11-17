@@ -1,5 +1,7 @@
 # T12 – Docker run (R11)
 
+> Run on 10 Nov 2026 with the services of that day (api, Streamlit dashboard, simulator). Since 17 Nov the dashboard is the `portal` container (ADR 10); the re-run is at the end of this file.
+
 Date: 10 Nov 2026. Machine: ASUS V16 laptop, Windows 11, Docker Desktop 29.9.3 (WSL 2).
 
 Command (from the repo folder, with `.env` filled in from `.env.example`):
@@ -30,3 +32,17 @@ To stop: `docker compose down` (the data volume is kept; `docker compose down -v
 ![Smart Vitals running in Docker](screenshots/docker.png)
 
 The image is made from the live output of the commands above (Docker Desktop's own window could not be captured).
+
+## Re-run, 17 Nov 2026 (doctor's portal in its own container)
+
+`docker compose up --build -d --remove-orphans`:
+
+| Service | State | Ports | Runs as |
+|---|---|---|---|
+| api | running (healthy) | 8000 | `smartvitals` (not root) |
+| portal | running | 8080 | `nginx` (not root) |
+| simulator | running | – | `smartvitals` (not root) |
+
+- `http://127.0.0.1:8080/` (portal) → HTTP 200, with `Content-Security-Policy: default-src 'self'; ...`, `X-Content-Type-Options: nosniff`, `Cache-Control: no-cache`
+- `http://127.0.0.1:8080/health` → passed through to the API: `{"status":"ok", ...}`
+- The simulator restarted safely: it replays the last 24 h and the API ignores every minute already stored (`tests/test_feed.py`)

@@ -11,5 +11,3 @@ fastapi
 uvicorn[standard]
 httpx
 requests
-streamlit
-altair

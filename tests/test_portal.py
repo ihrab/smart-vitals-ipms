@@ -35,13 +35,19 @@ def test_changes_compare_with_the_patients_own_usual():
     past = [{"measured_at": minutes_ago(m), "heart_rate": 70, "resp_rate": 16} for m in range(1500, 130, -10)]
     data = frame(past + [{"measured_at": minutes_ago(1), "heart_rate": 72, "resp_rate": 24}])
     found = insights.changes(insights.latest_values(data, NOW), insights.usual(data, NOW))
-    assert [c["text"] for c in found] == ["Breathing 24 /min (up from usual 16)"]      # heart rate barely moved
+    assert [c["text"] for c in found] == ["Breathing 24/min (up from usual 16)"]      # heart rate barely moved
 
 
 def test_a_gap_stays_a_gap_in_the_sparkline():
     data = frame([{"measured_at": minutes_ago(m), "heart_rate": 70} for m in list(range(360, 240, -1)) + list(range(60, 0, -1))])
     line = insights.spark(data, NOW, "heart_rate")
     assert len(line) == 24 and line[0] is not None and None in line and line[-1] is not None
+
+
+def test_exercise_does_not_make_a_patient_keep_an_eye():
+    run = frame([{"measured_at": minutes_ago(m), "heart_rate": 150, "spo2": 97, "status": "Warning", "activity": "exercise"}
+                 for m in range(10, 0, -1)])
+    assert insights.state(PATIENT, run, insights.latest_values(run, NOW), [], NOW)[0] == "Stable"
 
 
 def test_events_name_charging_and_signal_gaps():
@@ -51,6 +57,23 @@ def test_events_name_charging_and_signal_gaps():
     rows += [{"measured_at": (start + timedelta(minutes=m)).isoformat(), "heart_rate": 70} for m in range(80, 90)]
     texts = [e["text"] for e in insights.events({"device": "smartwatch"}, frame(rows), [], [])]
     assert "Watch off charging for 31 min" in texts and "No signal for 31 min" in texts
+
+
+def test_readings_the_phone_kept_during_no_signal_become_one_event(api):
+    from edge.gateway import PhoneGateway
+    from tests.test_api import KEY
+    phone = PhoneGateway(send=lambda batch: api.post("/ingest", json=batch, headers=KEY).status_code == 200, batch_every=1)
+    now = datetime.now(timezone.utc).replace(second=0, microsecond=0)
+    for m in range(10, 0, -1):
+        phone.set_online(not (7 >= m >= 5))                                 # no signal for 3 minutes
+        t = now - timedelta(minutes=m)
+        phone.receive({"message_id": f"P004-{t:%H%M}", "patient_id": "P004", "measured_at": t.isoformat(),
+                       "heart_rate": 70, "spo2": 97})
+    kept = main.con.execute("SELECT COUNT(*) FROM readings WHERE buffered = 1").fetchone()[0]
+    assert kept == 3
+    story = api.get("/patients/P004/story", params={"hours": 1}, headers=login(api, "dr.khan")).json()
+    texts = [e["text"] for e in story["events"] if e["kind"] == "gap"]
+    assert len(texts) == 1 and "the phone kept 3 readings" in texts[0]
 
 
 def test_overview_is_my_patients_only_with_states_and_changes(api):
@@ -75,8 +98,9 @@ def test_story_has_one_timeline_and_is_audited(api):
     assert story["patient"]["state"] == "Stable" and story["activity"][0]["activity"] == "resting"
     assert story["score"]["threshold"] == 4                                             # no bracelet BP yet
     assert api.get("/patients/P006/story", headers=khan).status_code == 403
+    api.get("/patients/P002/story", headers=khan)                  # the page refreshing itself
     viewed = main.con.execute("SELECT COUNT(*) FROM audit WHERE action = 'viewed patient'").fetchone()[0]
-    assert viewed == 1
+    assert viewed == 1                                             # one view, not one per refresh
 
 
 def test_portal_is_served_with_a_strict_security_policy(api):

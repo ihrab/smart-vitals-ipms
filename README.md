@@ -19,10 +19,10 @@
 | Edge: phone gateway (checks, buffer, urgent alarm, batching) | patient's phone | `edge/gateway.py` |
 | Cloud: REST API, model, alerts, access control | container `api` | `app/` |
 | Storage: readings, alerts, thresholds, audit | SQLite volume | `app/db.py` |
-| Dashboard | container `dashboard` | `dashboard/app.py` |
+| Doctor's portal (triage board, patient timeline, alerts, accuracy, audit) | container `portal` (nginx) | `portal/`, `app/insights.py` |
 | Model training (offline) | notebooks | `notebooks/`, `src/` |
 
-Key decisions are recorded as ADRs: [model](docs/adr/0001-first-model.md) · [edge/cloud split](docs/adr/0002-edge-cloud-split.md) · [API, storage, containers](docs/adr/0003-api-storage-containers.md) · [alerting and alarm fatigue](docs/adr/0004-alerting-and-alarm-fatigue.md) · [training data](docs/adr/0005-training-data.md) · [smartwatch patients](docs/adr/0006-smartwatch-patients.md).
+Key decisions are recorded as ADRs: [model](docs/adr/0001-first-model.md) · [edge/cloud split](docs/adr/0002-edge-cloud-split.md) · [API, storage, containers](docs/adr/0003-api-storage-containers.md) · [alerting and alarm fatigue](docs/adr/0004-alerting-and-alarm-fatigue.md) · [training data](docs/adr/0005-training-data.md) · [smartwatch patients](docs/adr/0006-smartwatch-patients.md) · [seams and limits](docs/adr/0007-seams-limits-and-dashboard.md) · [dashboard design](docs/adr/0008-dashboard-design-and-patient-view.md) · [modern wearable kit](docs/adr/0009-modern-wearable-kit.md) · [doctor's portal](docs/adr/0010-doctors-portal.md).
 
 ## How the requirements are met
 Each requirement, where it is implemented and the test that proves it: [`docs/requirements-checklist.md`](docs/requirements-checklist.md). Test plan and results: [`docs/test-plan.md`](docs/test-plan.md).
@@ -52,7 +52,7 @@ Comparison of four models, the threshold trade-off, fairness and the sepsis chec
 cp .env.example .env          # then choose your own SEED_PASSWORD and GATEWAY_KEY
 docker compose up --build
 ```
-API and interactive docs: http://localhost:8000/docs · Dashboard: http://localhost:8501 (log in as `dr.khan`, `dr.patel` or `dr.ahmed` with your `SEED_PASSWORD`). The demo patients have made-up names. For the presentation demo: `SIM_DEMO=--demo docker compose up` (Margaret Hughes's scripted emergency starts 2 minutes after the feed goes live and reaches the clinician within about 10 minutes, in real time).
+Doctor's portal: http://localhost:8080 · API and interactive docs: http://localhost:8000/docs (log in as `dr.khan`, `dr.patel` or `dr.ahmed` with your `SEED_PASSWORD`). The demo patients have made-up names. For the presentation demo: `SIM_DEMO=--demo docker compose up` (Margaret Hughes's scripted emergency starts 2 minutes after the feed goes live and reaches the clinician within about 10 minutes, in real time).
 
 **Option B: on your own computer (Python 3.12)**
 ```bash
@@ -60,10 +60,9 @@ python -m venv .venv && .venv\Scripts\activate      # macOS/Linux: source .venv/
 pip install -r requirements.txt
 copy .env.example .env                               # edit the values
 python -m app.seed                                   # demo clinicians and patients
-uvicorn app.main:app --host 127.0.0.1 --port 8000    # terminal 1: the API
-python -m simulator.run                              # terminal 2: 6 h of history, then live
-streamlit run dashboard/app.py                       # terminal 3: the dashboard
-pytest                                               # 52 automatic tests
+uvicorn app.main:app --host 127.0.0.1 --port 8000    # terminal 1: the API, and the portal at http://127.0.0.1:8000/portal
+python -m simulator.run                              # terminal 2: 24 h of history, then live (add --demo for the emergency)
+pytest                                               # 84 automatic tests (on Windows with Smart App Control: run them in Docker)
 ```
 
 **Rebuild the model from the open data**

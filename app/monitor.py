@@ -39,8 +39,9 @@ INFO = json.loads((ROOT / "models" / "smart_vitals_model.json").read_text())
 CRITICAL_THRESHOLD = INFO["critical_threshold"]
 CRIT = list(MODEL.classes_).index("Critical")
 
-EPISODE_GAP = timedelta(minutes=30)      # a new Critical more than 30 min after the last one is a new episode
+EPISODE_GAP = timedelta(minutes=30)      # 30 min with no worrying reading ends an episode; the next one is new
 ESCALATE_AFTER = timedelta(minutes=10)   # an alert nobody has acknowledged after 10 min is escalated
+REMIND_AFTER = timedelta(hours=1)        # still abnormal 1 h after it was acknowledged: one reminder alert
 NAMES = {"heart_rate": "HR", "spo2": "SpO2", "systolic_bp": "SBP", "temperature": "Temp", "glucose": "Glucose"}
 UNITS = {"heart_rate": "bpm", "spo2": "%", "systolic_bp": "mmHg", "temperature": "°C", "glucose": "mg/dL"}
 
@@ -168,23 +169,33 @@ def only_heart_rate(features):
     return pts.get("heart_rate", 0) > 0 and pts.drop(["heart_rate", "total"]).sum() == 0
 
 
-def open_episode(con, patient_id, measured_at):
-    """The patient's open alert from the last 30 minutes, if any."""
-    return con.execute("SELECT * FROM alerts WHERE patient_id = ? AND status = 'open' AND measured_at >= ? "
-                       "ORDER BY measured_at DESC LIMIT 1",
-                       (patient_id, (measured_at - EPISODE_GAP).isoformat())).fetchone()
+def current_episode(con, patient_id, measured_at):
+    """The patient's latest alert, open or acknowledged, whose episode is still going: a worrying reading
+    within the last 30 minutes. A late reading (sent after a signal loss) joins the episode it belongs to."""
+    return con.execute("SELECT * FROM alerts WHERE patient_id = ? AND measured_at <= ? "
+                       "AND COALESCE(last_reading_at, measured_at) >= ? ORDER BY created_at DESC LIMIT 1",
+                       (patient_id, (measured_at + EPISODE_GAP).isoformat(),
+                        (measured_at - EPISODE_GAP).isoformat())).fetchone()
 
 
 def raise_alert(con, patient, reading_id, measured_at, features, reason, source, location):
-    episode = open_episode(con, patient["id"], measured_at)
-    if episode:                                            # same episode: no new alarm (alarm fatigue)
-        con.execute("UPDATE alerts SET readings_in_episode = readings_in_episode + 1 WHERE id = ?", (episode["id"],))
-        return None
+    """One alert per episode (alarm fatigue). Worrying readings join the episode's alert, open or acknowledged,
+    so a clinician who has acknowledged is not paged again for the same problem - unless it is still going
+    an hour after they acknowledged it: then one reminder alert."""
+    episode = current_episode(con, patient["id"], measured_at)
+    if episode:
+        acknowledged = episode["status"] == "acknowledged" and episode["acknowledged_at"]
+        if not (acknowledged and measured_at - parse_time(episode["acknowledged_at"]) >= REMIND_AFTER):
+            con.execute("UPDATE alerts SET readings_in_episode = readings_in_episode + 1, "
+                        "last_reading_at = MAX(COALESCE(last_reading_at, measured_at), ?) WHERE id = ?",
+                        (measured_at.isoformat(), episode["id"]))
+            return None
+        reason = "Still abnormal 1 hour after this alert was acknowledged: " + reason
     vitals = {v: (None if pd.isna(features[v].iloc[0]) else float(features[v].iloc[0])) for v in VITALS}
     cur = con.execute("INSERT INTO alerts (patient_id, clinician_id, reading_id, measured_at, created_at, vitals, reason, "
-                      "source, location) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                      "source, location, last_reading_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                       (patient["id"], patient["clinician_id"], reading_id, measured_at.isoformat(), now_utc().isoformat(),
-                       json.dumps(vitals), reason, source, location))
+                       json.dumps(vitals), reason, source, location, measured_at.isoformat()))
     return cur.lastrowid
 
 
@@ -208,9 +219,10 @@ def ingest(con, message):
 
     columns = VITALS + EXTRAS
     cur = con.execute(f"INSERT INTO readings (message_id, patient_id, measured_at, received_at, {', '.join(columns)}, "
-                      f"activity, sensor_error) VALUES (?, ?, ?, ?, {', '.join('?' * len(columns))}, ?, ?)",
+                      f"activity, sensor_error, buffered) VALUES (?, ?, ?, ?, {', '.join('?' * len(columns))}, ?, ?, ?)",
                       (message["message_id"], patient["id"], measured_at.isoformat(), now_utc().isoformat(),
-                       *[values[v] for v in columns], message.get("activity"), ", ".join(errors) or None))
+                       *[values[v] for v in columns], message.get("activity"), ", ".join(errors) or None,
+                       int(bool(message.get("buffered")))))
     reading_id = cur.lastrowid
 
     features = feature_row(history(con, patient["id"], measured_at), now=pd.Timestamp(measured_at))

@@ -50,10 +50,14 @@ def latest_values(data, now):
     return out
 
 
+MIN_FOR_USUAL = {"systolic_bp": 4, "skin_temp_change": 8}      # sparse: a bracelet measures ~10 times a day
+
+
 def usual(data, now):
-    """The patient's own usual for each measurement: median from 26 h to 2 h ago (needs 12+ values)."""
+    """The patient's own usual for each measurement: median from 26 h to 2 h ago (12+ values, fewer if sparse)."""
     past = data[(data.time >= now - BASELINE[0]) & (data.time <= now - BASELINE[1])]
-    return {m: float(past[m].median()) for m in NOTABLE if m in past and past[m].notna().sum() >= 12}
+    return {m: float(past[m].median()) for m in NOTABLE
+            if m in past and past[m].notna().sum() >= MIN_FOR_USUAL.get(m, 12)}
 
 
 def fmt(m, v):
@@ -72,7 +76,8 @@ def changes(latest, base):
             if m == "skin_temp_change":
                 text = f"Skin temperature {fmt(m, now_v)} °C from usual"
             else:
-                text = f"{NAMES[m]} {fmt(m, now_v)} {UNITS[m]} ({word} from usual {fmt(m, was)})"
+                gap = "" if UNITS[m] in ("%", "/min") else " "
+                text = f"{NAMES[m]} {fmt(m, now_v)}{gap}{UNITS[m]} ({word} from usual {fmt(m, was)})"
             found.append((abs(now_v - was) / step, {"measure": m, "text": text}))
     return [f for _, f in sorted(found, key=lambda x: -x[0])]
 
@@ -85,8 +90,8 @@ def state(patient, data, latest, open_alerts, now):
     if last is None or now - last > NO_SIGNAL:
         return "No signal", "No readings for " + (minutes_text(now - last) if last is not None else "a while") + \
                ": the phone may be off or out of signal (readings are kept and sent later)"
-    recent = data[data.time >= now - timedelta(minutes=15)]
-    if recent.status.isin(["Warning", "Critical"]).any():
+    recent = data[(data.time >= now - timedelta(minutes=15)) & (data.activity != "exercise")]
+    if recent.status.isin(["Warning", "Critical"]).any():      # a fast heart while exercising is expected
         return "Keep an eye", "Early-warning score raised in the last 15 minutes"
     if latest.get("irregular_rhythm", {}).get("value"):
         return "Keep an eye", "Irregular heart rhythm: review, not urgent on its own"
@@ -157,6 +162,14 @@ def events(patient, data, alerts, audit_rows):
         charging = patient["device"] == "smartwatch" and start.hour == 6 and start.minute >= 59 and end.hour == 7
         out.append({"at": start.isoformat(), "kind": "gap",
                     "text": ("Watch off charging" if charging else "No signal") + f" for {minutes_text(end - start)}"})
+    if "buffered" in data and data.buffered.fillna(0).astype(bool).any():   # the phone kept them: no signal
+        kept = data.buffered.fillna(0).astype(bool)
+        run = (kept != kept.shift()).cumsum()
+        for _, part in data[kept].groupby(run[kept]):
+            first, last = part.time.iloc[0], part.time.iloc[-1]
+            out.append({"at": first.isoformat(), "kind": "gap",
+                        "text": f"No signal {first:%H:%M}-{last:%H:%M}: the phone kept {len(part)} readings and sent them "
+                                "when the signal came back"})
     if "irregular_rhythm" in data and data.irregular_rhythm.notna().any():
         rhythm = data[data.irregular_rhythm.notna()]
         starts = rhythm[(rhythm.irregular_rhythm == 1) & (rhythm.irregular_rhythm.shift() != 1)]

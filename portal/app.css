@@ -21,7 +21,8 @@ button, input, select, textarea { font: inherit; color: inherit; }
 
 /* ---------- buttons ---------- */
 .btn { height: 38px; padding: 0 18px; border-radius: 999px; border: 1px solid var(--line-2); background: transparent;
-       cursor: pointer; font-weight: 500; white-space: nowrap; }
+       cursor: pointer; font-weight: 500; white-space: nowrap; display: inline-flex; align-items: center;
+       justify-content: center; text-decoration: none; color: var(--ink); }
 .btn:hover { border-color: #3a3f4a; background: #15181e; }
 .btn.primary { background: var(--ink); color: #08090c; border: none; font-weight: 700; }
 .btn.primary:hover { background: #ffffff; }

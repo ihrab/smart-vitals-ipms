@@ -11,7 +11,7 @@ The contract itself is written down in docs/api.md.
 VITALS = ["heart_rate", "spo2", "systolic_bp", "diastolic_bp", "temperature", "glucose", "resp_rate",
           "skin_temp_change"]
 REQUIRED = {"message_id": str, "patient_id": str, "measured_at": str}
-OPTIONAL = {**{v: (int, float) for v in VITALS}, "irregular_rhythm": bool, "activity": str, "edge_alert": bool,
+OPTIONAL = {**{v: (int, float) for v in VITALS}, "irregular_rhythm": bool, "buffered": bool, "activity": str, "edge_alert": bool,
             "edge_reason": str, "location": str}
 KNOWN = set(REQUIRED) | set(OPTIONAL)
 

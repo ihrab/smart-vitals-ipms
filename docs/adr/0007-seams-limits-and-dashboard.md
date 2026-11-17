@@ -41,7 +41,7 @@ found three real problems in my own system:
   periods or three device intervals; it is never joined across the gap.
 
 ## Polling (how fast an alert reaches the screen, and at what cost)
-The dashboard asks the API again every **10 seconds** (Streamlit fragments), only for the open page.
+The dashboard asks the API again every **10 seconds** (Streamlit fragments), only for the open page. *(Since ADR 10 the portal asks every 5 s on the board and 10 s on a patient page, and only redraws what changed.)*
 - **Delay:** an urgent reading is sent by the phone at once (ADR 2), stored and alerted within a second, so it
   reaches an open dashboard within about 10 seconds. That is far inside the 10-minute escalation (ADR 4).
 - **Cost:** about 3–5 small requests per refresh per clinician (patient list, the chosen patient's readings,

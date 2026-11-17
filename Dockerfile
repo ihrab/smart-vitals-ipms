@@ -1,4 +1,4 @@
-# One image for the three services (API, dashboard, simulator); docker-compose.yml picks the command.
+# One image for the API and the simulator (docker-compose.yml picks the command); the portal has its own (Dockerfile.portal).
 FROM python:3.12-slim
 
 WORKDIR /smart-vitals
@@ -11,9 +11,7 @@ COPY src/ src/
 COPY app/ app/
 COPY edge/ edge/
 COPY simulator/ simulator/
-COPY dashboard/ dashboard/
 COPY portal/ portal/
-COPY .streamlit/ .streamlit/
 COPY models/smart_vitals_model.joblib models/smart_vitals_model.json models/test_results.json models/
 
 # Run as an ordinary user, not root (least privilege)

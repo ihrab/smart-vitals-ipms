@@ -27,3 +27,12 @@ In `app/monitor.py`:
 - **Better:** each deterioration produces one actionable, explained alert; patients with a different normal stop raising constant warnings.
 - **Worse:** a second, different problem in the same 30-minute window joins the first alert; the reason text shows the first cause only. Future work: separate episodes by cause.
 - **Worse:** the 30-minute and 10-minute values are my assumptions (A11); a clinical team would tune them.
+
+## Update 17 Nov 2026: acknowledged episodes
+Found while reviewing the portal: after a clinician acknowledged an alert, the next worrying reading of the same
+ongoing episode raised a **new** alert, because only *open* alerts collected an episode's readings. Now an episode is
+an alert plus every worrying reading that follows within 30 minutes, open or acknowledged, and it lasts as long as
+worrying readings keep coming (`alerts.last_reading_at`). After acknowledgement the clinician is not paged again for
+the same problem; if it is still going **one hour** after acknowledgement, one reminder alert is sent ("Still abnormal
+1 hour after this alert was acknowledged"). Tests: `test_acknowledged_episode_is_not_paged_again_until_an_hour_later`,
+`test_an_episode_lasts_while_worrying_readings_keep_coming`.

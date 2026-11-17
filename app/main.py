@@ -41,6 +41,7 @@ async def security_headers(request: Request, call_next):
     if request.url.path.startswith("/portal"):
         response.headers["Content-Security-Policy"] = PORTAL_POLICY
         response.headers["Referrer-Policy"] = "no-referrer"
+        response.headers["Cache-Control"] = "no-cache"      # re-check on every load: an update is never stuck behind an old copy
     return response
 
 
@@ -65,6 +66,7 @@ class Reading(BaseModel):
     resp_rate: Optional[float] = Field(None, description="breaths per minute (watch, while still)")
     skin_temp_change: Optional[float] = Field(None, description="°C from the patient's usual skin temperature (a trend)")
     irregular_rhythm: Optional[bool] = Field(None, description="the watch's irregular-rhythm check")
+    buffered: bool = Field(False, description="kept on the phone while there was no signal, sent later")
     activity: Optional[str] = Field(None, description="resting / sleeping / walking / exercise")
     edge_alert: bool = False
     edge_reason: Optional[str] = None
@@ -265,7 +267,7 @@ def audit_log(me=Depends(clinician)):
 
 
 # ---------- the doctor's portal ----------
-READING_COLUMNS = "patient_id, measured_at, status, score, activity, " + ", ".join(insights.MEASURES)
+READING_COLUMNS = "patient_id, measured_at, buffered, status, score, activity, " + ", ".join(insights.MEASURES)
 
 
 def recent_readings(patient_ids, since):
@@ -321,8 +323,11 @@ def story(patient_id: str, hours: float = 24, me=Depends(clinician)):
     latest = insights.latest_values(data, now)
     open_alerts = [a for a in alerts if a["status"] == "open"]
     word, why = insights.state(p, data, latest, open_alerts, now)
-    monitor.audit(con, "viewed patient", me["id"], patient_id); con.commit()
-    series = {"t": window.measured_at.tolist(), "status": window.status.where(window.status.notna(), None).tolist()}
+    viewed_lately = con.execute("SELECT 1 FROM audit WHERE clinician_id = ? AND patient_id = ? AND action = 'viewed patient' "
+                                "AND at >= ?", (me["id"], patient_id, (now - timedelta(minutes=30)).isoformat())).fetchone()
+    if not viewed_lately:            # the page refreshes itself every 10 s: one view per 30 minutes, not a flood
+        monitor.audit(con, "viewed patient", me["id"], patient_id); con.commit()
+    series ={"t": window.measured_at.tolist(), "status": window.status.where(window.status.notna(), None).tolist()}
     for m in insights.MEASURES:
         series[m] = [None if pd.isna(v) else float(v) for v in window[m]]
     return {"now": now.isoformat(), "from": since.isoformat(), "hours": hours,

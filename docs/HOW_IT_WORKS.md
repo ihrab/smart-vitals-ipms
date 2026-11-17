@@ -15,13 +15,13 @@ Read this before the demo. Each section: what the part does, the file, and what 
    - stores it with the time it was **measured** (so a late reading goes in the right place);
    - builds the model's inputs from the patient's recent readings (`src/features.py`);
    - **hospital patients:** asks the **model** "Normal, Warning or Critical?";
-   - **watch patients:** works out the **watch score** (NEWS2 points of heart rate + SpO2). A score of 4 or more on **two readings in a row** raises a "possible deterioration, please confirm" alert. A watch can never say Critical: it cannot see blood pressure or temperature;
-   - if Critical, or a clinician's limit is broken, or the phone alarmed → **alert** to that patient's clinician, with the vitals, the time and the reason.
-4. **The dashboard** (`dashboard/app.py`) only talks to the API, using the clinician's log-in. Four pages:
-   - **Patients:** my patients on the left (Dr Khan and Dr Patel: 5 community patients each; Dr Ahmed: 3 ward patients) (🟢 Stable, 🟡 Check, 🔴 Alert, ⚪ No signal); click one to see the latest values, any open alert with an Acknowledge button, the charts (shaded band = normal range, dashed red line = this patient's own limit) and their alert limits.
-   - **Alerts:** every alert for my patients, with the reason.
-   - **Accuracy:** the test results on patients the model never saw (from `experiments/accuracy_report.py`), confusion matrices, and a **live check**: every reading just received is labelled again with the NEWS2-based rule and compared with what the system decided.
-   - **Activity log:** the audit trail.
+   - **community patients:** works out the **kit score**: NEWS2 points of heart rate + SpO2, plus blood pressure if they wear a BP bracelet. A score of 4 (watch) or 5 (watch + bracelet) on **two readings in a row** raises a "possible deterioration, please confirm" alert. A kit can never say Critical: it cannot measure core temperature. Breathing rate, skin temperature and rhythm are shown and named in the alert, not scored;
+   - if Critical, or a clinician's limit is broken, or the phone alarmed → **alert** to that patient's clinician, with the vitals, the time and the reason. Further worrying readings join the same alert (one alert per episode), even after it is acknowledged; still abnormal an hour after acknowledgement → one reminder.
+4. **The doctor's portal** (`portal/`, its own container) only talks to the API, using the clinician's log-in. The API works out what it shows (`app/insights.py`), so that logic is tested like everything else:
+   - **Patients (triage board):** three columns: **Act now** (open alert, with a countdown to escalation and Acknowledge), **Keep an eye** (score raised, irregular rhythm, no oxygen data, no signal) and **Stable**. Patients move between columns by themselves. Each card compares the patient with **their own usual** ("Oxygen 83% (down from usual 92)").
+   - **Patient page:** every measurement the patient's kit takes on **one timeline** (what they were doing, heart rate, oxygen, breathing, blood pressure, glucose, skin temperature, rhythm), with the normal range, their usual, their own limits and the alert marked; hover to read every value at one moment. Below: why the score is what it is, now vs usual, what happened (alerts, acknowledgements, signal losses the phone covered, charging, limit changes) and their alert limits.
+   - **Alerts**, **Accuracy** (measured results for the bedside model, watch only and watch + BP bracelet) and **Activity log**.
+   - It only redraws a part of the page when its data changed, so nothing flickers; it refreshes every 5-10 seconds.
 
 ## 2. The labels: where "Critical" comes from (`src/news2.py`)
 Hospitals use **NEWS2**: each vital sign gets 0–3 "danger points" and they are added up. We use the same bands for heart rate, SpO2, blood pressure and temperature, add glucose for diabetic patients, and leave out breathing rate and consciousness (a watch cannot measure them).
