@@ -30,6 +30,11 @@ BANDS = {
     "temperature": [(35.0, 3), (36.0, 1), (38.0, 0), (39.0, 1), (np.inf, 2)],
     "glucose":     [(53, 3), (69, 2), (250, 0), (400, 1), (np.inf, 2)],
 }
+# Breathing rate, NEWS2's own bands. Modern smartwatches measure it at rest, so the community
+# patients' kit score uses it (src/devices.py). It is NOT part of the reference labels above, which
+# stay exactly as the model was trained and tested; the kit score is measured against those labels.
+RESP_BANDS = [(8, 3), (11, 1), (20, 0), (24, 2), (np.inf, 3)]
+ALL_BANDS = {**BANDS, "resp_rate": RESP_BANDS}
 
 
 def points(values, vital):
@@ -37,16 +42,16 @@ def points(values, vital):
     values = pd.Series(values, dtype=float)
     result = pd.Series(0, index=values.index)
     lower = -np.inf
-    for upper, score in BANDS[vital]:
+    for upper, score in ALL_BANDS[vital]:
         result[(values > lower) & (values <= upper)] = score
         lower = upper
     return result
 
 
-def score_table(readings):
-    """One column of points per vital sign, plus the total."""
+def score_table(readings, vitals=BANDS):
+    """One column of points per vital sign, plus the total (the label vitals unless others are named)."""
     table = pd.DataFrame({vital: points(readings[vital], vital)
-                          for vital in BANDS if vital in readings})
+                          for vital in vitals if vital in readings})
     table["total"] = table.sum(axis=1)
     return table
 

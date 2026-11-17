@@ -1,4 +1,4 @@
-"""Clinician dashboard and patient view (R5, R8, R10).   Run:  streamlit run dashboard/app.py
+"""Clinician dashboard (R5, R8, R10).   Run:  streamlit run dashboard/app.py
 
 Everything comes from the API, using the person's own log-in token: the dashboard has no
 database access of its own, so it can never show a patient the API would refuse (R5).
@@ -9,8 +9,6 @@ Clinician pages:
   Alerts        every alert for my patients, newest first, with Acknowledge
   Accuracy      how well the early-warning check did on test patients, and on today's live readings
   Activity log  the audit trail of what I did (log-ins, views, limit changes)
-Patient view:   a patient logs in and sees only their own readings, and whether their care team has
-                been alerted (R5: "a patient-facing view must show only that patient's own data").
 
 Look: dark and calm, in the style of wearable health apps (Whoop / Oura): one thing that needs attention
 at the top, everything else quiet. No colour is used without a word next to it.
@@ -285,16 +283,13 @@ if "token" not in st.session_state:
         st.markdown('<div style="height:10vh"></div><div class="sv-brand">SMART VITALS</div>'
                     '<div class="sv-sub" style="margin:6px 0 26px">Remote patient monitoring · '
                     'MedLink Community Health Trust</div>', unsafe_allow_html=True)
-        who = st.segmented_control("I am", ["Clinician", "Patient"], default="Clinician", key="who",
-                                   label_visibility="collapsed") or "Clinician"
         with st.form("login", border=False):
-            user = st.text_input("Username", placeholder="dr.khan" if who == "Clinician" else "p003")
+            user = st.text_input("Username", placeholder="dr.khan")
             password = st.text_input("Password", type="password")
             if st.form_submit_button("Log in", type="primary", use_container_width=True):
-                path = "/auth/login" if who == "Clinician" else "/auth/patient-login"
-                r = requests.post(API + path, json={"username": user, "password": password}, timeout=15)
+                r = requests.post(API + "/auth/login", json={"username": user, "password": password}, timeout=15)
                 if r.ok:
-                    st.session_state.update(token=r.json()["token"], name=r.json()["display_name"], role=who)
+                    st.session_state.update(token=r.json()["token"], name=r.json()["display_name"])
                     st.rerun()
                 st.error("Wrong username or password.")
         st.markdown('<div class="sv-faint" style="margin-top:14px">Prototype for CMS22301. Simulated patients with '
@@ -309,7 +304,7 @@ if out.button("Log out", use_container_width=True):
     st.session_state.clear(); st.rerun()
 
 
-# ---------- trend charts (shared by the clinician and the patient view) ----------
+# ---------- trend charts ----------
 def vital_chart(data, vital, limits, x_scale, smooth, every):
     """Line = average over each `smooth` period (calmer to read); dots = the actual readings that need attention.
     A gap in the data stays a gap: the line is never joined across a time with no readings (R8, R9)."""
@@ -371,48 +366,6 @@ def charts(data, device, limits, hours, shown):
                 st.markdown('<div class="sv-faint">No readings in this period.</div>', unsafe_allow_html=True)
             else:
                 st.altair_chart(chart, use_container_width=True, theme=None)
-
-
-# =====================================================================================================
-# PATIENT VIEW: one patient, only their own data
-# =====================================================================================================
-if st.session_state.get("role") == "Patient":
-    @st.fragment(run_every="10s")
-    def patient_home():
-        me = call("GET", "/me")
-        first = html.escape((me["name"] or "").split(" ")[0])
-        st.markdown(f'<div class="sv-name" style="margin-top:18px">Hello, {first}</div>'
-                    f'<div class="sv-sub" style="margin-top:6px">Your {LABELS[me["device"]].lower()} is looking after '
-                    f'you. Your clinician is {html.escape(me["clinician"])}.</div>', unsafe_allow_html=True)
-        data = readings(None, 24, path="/me/readings")
-        recent = me["last_reading"] and pd.Timestamp.now(tz="UTC") - pd.Timestamp(me["last_reading"]) <= NO_SIGNAL
-        if me["care_team_alerted"]:
-            colour, title, text = ("#FF7A66", "Your care team has been alerted",
-                                   f"{html.escape(me['clinician'])}'s team has seen your latest readings and will "
-                                   "contact you. If you feel very unwell, call 999.")
-        elif not recent:
-            colour, title, text = ("#7D8597", "No recent readings",
-                                   "Check your watch is on your wrist and charged, and your phone has signal. "
-                                   "Readings are kept on your phone and sent when the signal comes back.")
-        else:
-            colour, title, text = ("#3EE6C1", "All looks normal", "Nothing needs your attention right now.")
-        st.markdown(f'<div class="sv-label" style="color:{colour}">{title}</div>'
-                    f'<div class="sv-why calm">{text}</div>', unsafe_allow_html=True)
-        tiles = []
-        for vital in [v for v in VITALS if DEVICES[me["device"]][v]]:
-            value, when = latest(data, vital)
-            foot = f"measured {ago(when)}" if when is not None else "no reading today"
-            tiles.append(f'<div class="sv-tile">{number(vital, value, "sv-big", spo2_target=me.get("spo2_target"))}'
-                         f'<div class="sv-tile-foot">{foot}</div></div>')
-        st.markdown(f'<div class="sv-tiles">{"".join(tiles)}</div>', unsafe_allow_html=True)
-        if not data.empty:
-            st.markdown('<div class="sv-label">Your last 24 hours</div>', unsafe_allow_html=True)
-            charts(data, me["device"], {}, 24, [v for v in ("heart_rate", "spo2") if DEVICES[me["device"]][v]])
-        st.markdown('<div class="sv-faint" style="margin-top:18px">Only you and your care team can see this. Your '
-                    'location is never shared, except with your care team in an emergency.</div>',
-                    unsafe_allow_html=True)
-    patient_home()
-    st.stop()
 
 
 # =====================================================================================================

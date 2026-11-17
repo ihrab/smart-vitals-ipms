@@ -207,3 +207,10 @@ def test_each_patient_has_a_device(api):
     assert set(devices.values()) <= {"smartwatch", "fitness band"}
     ward = {p["device"] for p in api.get("/patients", headers=login(api, "dr.ahmed")).json()}
     assert ward == {"hospital monitor"}
+
+
+def test_clinician_list_shows_names_and_latest_values(api):
+    send(api, reading("P003", 0, heart_rate=81, spo2=94))
+    p = next(p for p in api.get("/patients", headers=login(api, "dr.khan")).json() if p["id"] == "P003")
+    assert p["name"] == "Margaret Hughes"
+    assert p["latest_heart_rate"] == 81 and p["latest_spo2"] == 94 and p["latest_score"] is not None

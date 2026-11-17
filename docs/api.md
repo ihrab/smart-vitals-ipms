@@ -14,10 +14,13 @@ Header `X-Device-Key` (the gateway key). Body: a list of readings: one, or a bat
 | `patient_id` | text | yes | e.g. `P003` |
 | `measured_at` | text, ISO 8601, UTC | yes | when the device measured it (not when it was sent) |
 | `heart_rate` | number, bpm | no | |
+| `resp_rate` | number, breaths/min | no | watch, while still (shown, not scored) |
+| `skin_temp_change` | number, °C | no | change from the patient's usual skin temperature: a trend, not body temperature |
+| `irregular_rhythm` | true/false | no | the watch's irregular-rhythm check |
 | `spo2` | number, % | no | |
-| `systolic_bp`, `diastolic_bp` | number, mmHg | no | hospital monitor only |
-| `temperature` | number, °C | no | hospital monitor only |
-| `glucose` | number, **mg/dL** | no | see units below |
+| `systolic_bp`, `diastolic_bp` | number, mmHg | no | hospital monitor, or a BP bracelet |
+| `temperature` | number, °C | no | core temperature: hospital monitor only |
+| `glucose` | number, **mg/dL** | no | hospital monitor, or a glucose sensor (CGM); see units below |
 | `activity` | text | no | resting / sleeping / working / walking / exercise |
 | `edge_alert`, `edge_reason` | true/false, text | no | the phone's own urgent rule fired |
 | `location` | text | no | only ever sent with an urgent reading (R7) |
@@ -31,6 +34,7 @@ A missing vital sign is allowed: a watch does not measure blood pressure (R9). A
 |---|---|
 | `SpO2`, `spO2`, `SPO2` | `spo2` |
 | `HR`, `heartRate` | `heart_rate` |
+| `RR`, `respiratoryRate` | `resp_rate` |
 | `glucose` + `glucose_unit: "mmol/L"` | `glucose` in mg/dL (× 18.016) |
 | `glucose_unit: "mg/dL"` | removed (already the right unit) |
 
@@ -61,16 +65,6 @@ patients; anything else is `403` and is written to the audit log (R5).
 | `GET /patients/{id}/thresholds` | this patient's own limits (R10) |
 | `PUT /patients/{id}/thresholds` | change them: **`reason` is required**; an impossible limit is refused |
 | `GET /audit` | the audit log of my own actions |
-
-## Patient → API (patient-facing view)
-
-Log in at `POST /auth/patient-login` (demo usernames `p001` to `p013`). The token only opens these, and a clinician
-token cannot open them (`401` both ways):
-
-| Call | What it does |
-|---|---|
-| `GET /me` | the patient's own record: name, device, clinician, last status, `care_team_alerted` |
-| `GET /me/readings?hours=24` | the patient's own readings only; there is no parameter that could name another patient |
 
 `PUT /patients/{id}/thresholds` refuses (`422`, with every problem listed):
 - no reason (the reason goes in the audit log with the change),

@@ -88,6 +88,7 @@
   },
   "smartwatch": {
     "alert_score": 4,
+    "bp_bracelet_alert_score": 5,
     "tests": {
       "Unseen patients (hospital A)": {
         "patients": 800,
@@ -109,7 +110,27 @@
             54,
             119
           ]
-        ]
+        ],
+        "with_bp_bracelet": {
+          "recall_critical": 0.844,
+          "precision_critical": 0.201,
+          "flagged_warning_or_critical": 1.0,
+          "hours_flagged": 0.0245,
+          "confusion": [
+            [
+              26838,
+              0
+            ],
+            [
+              1973,
+              579
+            ],
+            [
+              27,
+              146
+            ]
+          ]
+        }
       },
       "Another hospital (hospital B)": {
         "patients": 4000,
@@ -131,7 +152,27 @@
             258,
             473
           ]
-        ]
+        ],
+        "with_bp_bracelet": {
+          "recall_critical": 0.908,
+          "precision_critical": 0.181,
+          "flagged_warning_or_critical": 1.0,
+          "hours_flagged": 0.0256,
+          "confusion": [
+            [
+              129369,
+              0
+            ],
+            [
+              10306,
+              3012
+            ],
+            [
+              67,
+              664
+            ]
+          ]
+        }
       },
       "Another database (eICU)": {
         "patients": 2374,
@@ -153,7 +194,27 @@
             117,
             582
           ]
-        ]
+        ],
+        "with_bp_bracelet": {
+          "recall_critical": 0.956,
+          "precision_critical": 0.151,
+          "flagged_warning_or_critical": 1.0,
+          "hours_flagged": 0.0317,
+          "confusion": [
+            [
+              124676,
+              0
+            ],
+            [
+              10320,
+              3747
+            ],
+            [
+              31,
+              668
+            ]
+          ]
+        }
       }
     },
     "comparison": [
@@ -183,11 +244,35 @@
       },
       {
         "test set": "Unseen patients (hospital A)",
-        "approach": "3. watch score >= 4 (chosen)",
+        "approach": "3. watch score >= 4 (chosen, watch only)",
         "recall: Critical": 0.688,
         "precision: Critical": 0.208,
         "flagged Warning or Critical": 0.888,
         "hours flagged": 0.0194
+      },
+      {
+        "test set": "Unseen patients (hospital A)",
+        "approach": "4. watch + BP bracelet score >= 5 (chosen when a BP bracelet is worn)",
+        "recall: Critical": 0.844,
+        "precision: Critical": 0.201,
+        "flagged Warning or Critical": 1.0,
+        "hours flagged": 0.0245
+      },
+      {
+        "test set": "Unseen patients (hospital A)",
+        "approach": "5. watch + breathing rate score >= 6 (not used)",
+        "recall: Critical": 0.457,
+        "precision: Critical": 0.106,
+        "flagged Warning or Critical": 0.684,
+        "hours flagged": 0.0251
+      },
+      {
+        "test set": "Unseen patients (hospital A)",
+        "approach": "6. watch + breathing rate + BP bracelet score >= 7 (not used)",
+        "recall: Critical": 0.74,
+        "precision: Critical": 0.174,
+        "flagged Warning or Critical": 0.851,
+        "hours flagged": 0.0249
       },
       {
         "test set": "Another hospital (hospital B)",
@@ -215,11 +300,35 @@
       },
       {
         "test set": "Another hospital (hospital B)",
-        "approach": "3. watch score >= 4 (chosen)",
+        "approach": "3. watch score >= 4 (chosen, watch only)",
         "recall: Critical": 0.647,
         "precision: Critical": 0.146,
         "flagged Warning or Critical": 0.868,
         "hours flagged": 0.0226
+      },
+      {
+        "test set": "Another hospital (hospital B)",
+        "approach": "4. watch + BP bracelet score >= 5 (chosen when a BP bracelet is worn)",
+        "recall: Critical": 0.908,
+        "precision: Critical": 0.181,
+        "flagged Warning or Critical": 1.0,
+        "hours flagged": 0.0256
+      },
+      {
+        "test set": "Another hospital (hospital B)",
+        "approach": "5. watch + breathing rate score >= 6 (not used)",
+        "recall: Critical": 0.483,
+        "precision: Critical": 0.11,
+        "flagged Warning or Critical": 0.726,
+        "hours flagged": 0.0224
+      },
+      {
+        "test set": "Another hospital (hospital B)",
+        "approach": "6. watch + breathing rate + BP bracelet score >= 7 (not used)",
+        "recall: Critical": 0.713,
+        "precision: Critical": 0.186,
+        "flagged Warning or Critical": 0.877,
+        "hours flagged": 0.0195
       },
       {
         "test set": "Another database (eICU)",
@@ -247,11 +356,35 @@
       },
       {
         "test set": "Another database (eICU)",
-        "approach": "3. watch score >= 4 (chosen)",
+        "approach": "3. watch score >= 4 (chosen, watch only)",
         "recall: Critical": 0.833,
         "precision: Critical": 0.143,
         "flagged Warning or Critical": 0.874,
         "hours flagged": 0.0291
+      },
+      {
+        "test set": "Another database (eICU)",
+        "approach": "4. watch + BP bracelet score >= 5 (chosen when a BP bracelet is worn)",
+        "recall: Critical": 0.956,
+        "precision: Critical": 0.151,
+        "flagged Warning or Critical": 1.0,
+        "hours flagged": 0.0317
+      },
+      {
+        "test set": "Another database (eICU)",
+        "approach": "5. watch + breathing rate score >= 6 (not used)",
+        "recall: Critical": 0.597,
+        "precision: Critical": 0.081,
+        "flagged Warning or Critical": 0.665,
+        "hours flagged": 0.0368
+      },
+      {
+        "test set": "Another database (eICU)",
+        "approach": "6. watch + breathing rate + BP bracelet score >= 7 (not used)",
+        "recall: Critical": 0.893,
+        "precision: Critical": 0.131,
+        "flagged Warning or Critical": 0.81,
+        "hours flagged": 0.0341
       }
     ]
   }

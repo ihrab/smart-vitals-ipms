@@ -55,6 +55,32 @@ def watch_score(part):
     return score_table(part[["heart_rate", "spo2"]]).total.to_numpy()
 
 
+def kit_score(part, vitals):
+    """NEWS2 points of the vitals a community kit measures (breathing rate uses NEWS2's own bands)."""
+    return score_table(part[vitals], vitals=vitals).total.to_numpy()
+
+
+# Modern community kits (src/devices.py). Each threshold is chosen on VALIDATION patients: the one with
+# the best recall whose flags still almost all need attention at an alarm load of about 3% or less.
+KITS = {"watch + BP bracelet": (["heart_rate", "spo2", "systolic_bp"], 5),
+        "watch + breathing rate": (["heart_rate", "spo2", "resp_rate"], 6),
+        "watch + breathing rate + BP bracelet": (["heart_rate", "spo2", "resp_rate", "systolic_bp"], 7)}
+
+
+def validation_grid(valid):
+    y = valid.status.to_numpy()
+    crit, worry = y == "Critical", y != "Normal"
+    rows = []
+    for name, vitals in [("watch", ["heart_rate", "spo2"])] + [(k, v) for k, (v, _) in KITS.items()]:
+        total = kit_score(valid, vitals)
+        for t in range(3, 8):
+            f = total >= t
+            rows.append({"kit": name, "flag at": f">= {t}", "recall: Critical": round(f[crit].mean(), 3),
+                         "flagged Warning or Critical": round(worry[f].mean() if f.any() else 0, 3),
+                         "hours flagged": round(f.mean(), 4)})
+    return pd.DataFrame(rows)
+
+
 def main():
     data = pd.read_csv(ROOT / "data" / "processed" / "challenge_labelled.csv.gz")
     A, B = data[data.hospital == "A"], data[data.hospital == "B"]
@@ -83,7 +109,10 @@ def main():
             "full model, every vital sign (bedside monitor)": full.predict_proba(part[FEATURES])[:, crit] >= full_th,
             "1. full model, watch values only": full.predict_proba(no_watch[FEATURES])[:, crit] >= full_th,
             "2. watch model (trained on watch values)": watch.predict_proba(part[WATCH_FEATURES])[:, 1] >= watch_th,
-            f"3. watch score >= {WATCH_ALERT_SCORE} (chosen)": flagged_score}
+            f"3. watch score >= {WATCH_ALERT_SCORE} (chosen, watch only)": flagged_score}
+        for i, (kit, (vitals, at)) in enumerate(KITS.items(), start=4):
+            used = "chosen when a BP bracelet is worn" if kit == "watch + BP bracelet" else "not used"
+            approaches[f"{i}. {kit} score >= {at} ({used})"] = kit_score(part, vitals) >= at
         for label, flagged in approaches.items():
             rows.append({"test set": name, "approach": label, **scores(part, flagged)})
         y = part.status.to_numpy()
@@ -91,12 +120,20 @@ def main():
         saved[name] = {"patients": int(part.patient_id.nunique()), "readings": int(len(part)),
                        **{k.replace(": ", "_").replace(" ", "_").lower(): v for k, v in scores(part, flagged_score).items()},
                        "confusion": matrix[:3, 3:].tolist()}          # rows Normal/Warning/Critical, columns not flagged/flagged
+        bracelet_vitals, bracelet_at = KITS["watch + BP bracelet"]
+        flagged_kit = kit_score(part, bracelet_vitals) >= bracelet_at
+        matrix = confusion_matrix(y, np.where(flagged_kit, "Flagged", "Not flagged"), labels=ORDER + ["Not flagged", "Flagged"])
+        saved[name]["with_bp_bracelet"] = {
+            **{k.replace(": ", "_").replace(" ", "_").lower(): v for k, v in scores(part, flagged_kit).items()},
+            "confusion": matrix[:3, 3:].tolist()}
     table = pd.DataFrame(rows)
     print(table.to_string(index=False))
+    grid = validation_grid(valid)
 
     path = ROOT / "models" / "test_results.json"
     out = json.loads(path.read_text())
-    out["smartwatch"] = {"alert_score": WATCH_ALERT_SCORE, "tests": saved, "comparison": rows}
+    out["smartwatch"] = {"alert_score": WATCH_ALERT_SCORE, "bp_bracelet_alert_score": KITS["watch + BP bracelet"][1],
+                         "tests": saved, "comparison": rows}
     path.write_text(json.dumps(out, indent=2))
 
     (ROOT / "docs" / "results" / "watch_model.md").write_text(
@@ -110,7 +147,19 @@ def main():
         "pressure and temperature. A model trained on watch values is no better than the simple watch score at the "
         "same alarm load, so the deployed decision for watch patients is the score (simpler, explainable, no "
         "training). A watch alone misses about a third of Critical hours (those that show mainly in blood pressure "
-        "or temperature), but almost every hour it flags really needs attention (Warning or Critical).\n")
+        "or temperature), but almost every hour it flags really needs attention (Warning or Critical).\n\n"
+        "## Modern community kits (added 17 Nov 2026)\n\n"
+        "Current wearables measure more: breathing rate (smartwatch, at rest) and blood pressure (a cuffless BP "
+        "bracelet, a few readings a day). Each kit's threshold was chosen on **validation** patients (below), then "
+        "reported on the test sets above (approaches 4-6).\n\n"
+        + grid.to_markdown(index=False) + "\n\n"
+        "**Decision.** Patients who wear a BP bracelet are scored on heart rate + SpO2 + systolic BP, flag at 5: it "
+        "catches clearly more Critical hours than the watch alone at a similar alarm load, and its flags still "
+        "need attention. Breathing rate is shown to the clinician but **not scored**: against these reference "
+        "labels, which were built without breathing rate, adding it raises false alarms (ICU patients often breathe "
+        "fast without being labelled unwell), so this data cannot show a benefit. Validating it would need outcome "
+        "labels that include breathing rate. Skin temperature (a trend, not core temperature) and heart-rhythm "
+        "alerts are shown for review, not scored.\n")
     print("watch model threshold", round(watch_th, 3))
 
 

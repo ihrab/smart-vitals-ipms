@@ -30,7 +30,7 @@ ORDER = ["Normal", "Warning", "Critical"]
 
 
 def eicu_hourly():
-    vp = pd.read_csv(E / "vitalPeriodic.csv.gz", usecols=["patientunitstayid", "observationoffset", "heartrate", "sao2",
+    vp = pd.read_csv(E / "vitalPeriodic.csv.gz", usecols=["patientunitstayid", "observationoffset", "heartrate", "sao2", "respiration",
                                                           "temperature", "systemicsystolic", "systemicdiastolic"])
     va = pd.read_csv(E / "vitalAperiodic.csv.gz", usecols=["patientunitstayid", "observationoffset",
                                                            "noninvasivesystolic", "noninvasivediastolic"])
@@ -39,7 +39,7 @@ def eicu_hourly():
     for t, col in [(vp, "observationoffset"), (va, "observationoffset"), (lab, "labresultoffset")]:
         t["hour"] = t[col] // 60
     keys = ["patientunitstayid", "hour"]
-    v = vp.groupby(keys).agg(heart_rate=("heartrate", "mean"), spo2=("sao2", "mean"), temperature=("temperature", "mean"),
+    v = vp.groupby(keys).agg(heart_rate=("heartrate", "mean"), spo2=("sao2", "mean"), temperature=("temperature", "mean"), resp_rate=("respiration", "mean"),
                              sbp_art=("systemicsystolic", "mean"), dbp_art=("systemicdiastolic", "mean"))
     n = va.groupby(keys).agg(sbp_cuff=("noninvasivesystolic", "mean"), dbp_cuff=("noninvasivediastolic", "mean"))
     g = lab.groupby(keys).agg(glucose=("labresult", "mean"))

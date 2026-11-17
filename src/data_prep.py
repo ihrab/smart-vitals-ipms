@@ -18,12 +18,15 @@ TRENDS = ["hr_change", "spo2_change", "sbp_change", "hr_avg_3", "spo2_avg_3", "s
 FEATURES = VITALS + TRENDS
 
 RENAME = {"HR": "heart_rate", "O2Sat": "spo2", "SBP": "systolic_bp", "DBP": "diastolic_bp",
-          "Temp": "temperature", "Glucose": "glucose", "Age": "age", "Gender": "gender",
+          "Temp": "temperature", "Glucose": "glucose", "Resp": "resp_rate", "Age": "age", "Gender": "gender",
           "ICULOS": "hour", "SepsisLabel": "sepsis"}
 
 # How long (in readings) a last known value stays usable: vitals measured often expire fast,
 # glucose and temperature are measured less often (matches the wearable kit: CGM, skin sensor).
-KEEP_FOR = {"heart_rate": 2, "spo2": 2, "systolic_bp": 4, "diastolic_bp": 4, "temperature": 6, "glucose": 8}
+# Breathing rate is carried for the wearable-kit experiment only: it is not a model input and not
+# part of the reference labels, so adding it changes neither (experiments/watch_model.py).
+KEEP_FOR = {"heart_rate": 2, "spo2": 2, "systolic_bp": 4, "diastolic_bp": 4, "temperature": 6, "glucose": 8,
+            "resp_rate": 2}
 
 
 def load_challenge(folder, hospital):
@@ -41,9 +44,9 @@ def load_challenge(folder, hospital):
 def impossible_to_missing(table):
     """Values no living patient can have are sensor errors: treat them as missing (R9)."""
     limits = {"heart_rate": (25, 240), "spo2": (50, 100), "systolic_bp": (50, 260),
-              "diastolic_bp": (20, 160), "temperature": (30, 43), "glucose": (20, 800)}
+              "diastolic_bp": (20, 160), "temperature": (30, 43), "glucose": (20, 800), "resp_rate": (4, 60)}
     table = table.copy()
-    for col, (low, high) in limits.items():
+    for col, (low, high) in [(c, r) for c, r in limits.items() if c in table]:
         table.loc[(table[col] < low) | (table[col] > high), col] = np.nan
     return table
 
@@ -51,7 +54,7 @@ def impossible_to_missing(table):
 def carry_forward(table):
     """Fill a gap with the patient's last value, but only for a short time (KEEP_FOR readings)."""
     table = table.sort_values(["patient_id", "hour"]).copy()
-    for col, limit in KEEP_FOR.items():
+    for col, limit in [(c, n) for c, n in KEEP_FOR.items() if c in table]:
         table[col] = table.groupby("patient_id")[col].ffill(limit=limit)
     return table
 

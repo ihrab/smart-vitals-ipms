@@ -34,7 +34,8 @@ CREATE TABLE IF NOT EXISTS patients (
     conditions   TEXT NOT NULL,
     diabetic     INTEGER NOT NULL,
     age_band     TEXT NOT NULL,
-    device       TEXT NOT NULL DEFAULT 'smartwatch'   -- smartwatch / fitness band / hospital monitor
+    device       TEXT NOT NULL DEFAULT 'smartwatch',  -- smartwatch / fitness band / hospital monitor
+    addons       TEXT NOT NULL DEFAULT ''             -- e.g. 'bp bracelet,glucose sensor' (src/devices.py)
 );
 CREATE TABLE IF NOT EXISTS readings (
     id           INTEGER PRIMARY KEY,
@@ -43,6 +44,7 @@ CREATE TABLE IF NOT EXISTS readings (
     measured_at  TEXT NOT NULL,
     received_at  TEXT NOT NULL,
     heart_rate REAL, spo2 REAL, systolic_bp REAL, diastolic_bp REAL, temperature REAL, glucose REAL,
+    resp_rate REAL, skin_temp_change REAL, irregular_rhythm INTEGER,   -- modern wearable kit
     activity     TEXT,
     status       TEXT,                     -- Normal / Warning / Critical / Unknown
     p_critical   REAL,
@@ -73,16 +75,6 @@ CREATE TABLE IF NOT EXISTS thresholds (
     updated_by  INTEGER REFERENCES clinicians(id),
     updated_at  TEXT
 );
-CREATE TABLE IF NOT EXISTS patient_accounts (     -- patient-facing view: a patient sees only their own data (R5)
-    username      TEXT PRIMARY KEY,
-    patient_id    TEXT UNIQUE NOT NULL REFERENCES patients(id),
-    password_hash TEXT NOT NULL
-);
-CREATE TABLE IF NOT EXISTS patient_sessions (
-    token        TEXT PRIMARY KEY,
-    patient_id   TEXT NOT NULL REFERENCES patients(id),
-    expires_at   TEXT NOT NULL
-);
 CREATE TABLE IF NOT EXISTS audit (
     id           INTEGER PRIMARY KEY,
     at           TEXT NOT NULL,
@@ -104,7 +96,9 @@ def connect(path=None):
     con.execute("PRAGMA synchronous = NORMAL")     # safe with WAL, far fewer slow disk flushes
     con.executescript(SCHEMA)
     for table, column, kind in [("patients", "device", "TEXT NOT NULL DEFAULT 'smartwatch'"), ("readings", "score", "INTEGER"),
-                                ("patients", "name", "TEXT")]:
+                                ("patients", "name", "TEXT"), ("patients", "addons", "TEXT NOT NULL DEFAULT ''"),
+                                ("readings", "resp_rate", "REAL"), ("readings", "skin_temp_change", "REAL"),
+                                ("readings", "irregular_rhythm", "INTEGER")]:
         if column not in [r["name"] for r in con.execute(f"PRAGMA table_info({table})")]:
             con.execute(f"ALTER TABLE {table} ADD COLUMN {column} {kind}")     # databases made before this column
     return con

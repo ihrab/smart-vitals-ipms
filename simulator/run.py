@@ -27,6 +27,7 @@ import src.settings  # noqa: F401  (reads .env)
 from app.seed import PATIENTS
 from edge.gateway import PhoneGateway
 from simulator.wearable import Patient
+from src.devices import addons_for
 
 API = os.environ.get("API_URL", "http://127.0.0.1:8000")
 KEY = os.environ.get("GATEWAY_KEY", "dev-gateway-key")
@@ -55,7 +56,8 @@ def build_patients(start, hours, seed):
     minutes = int(hours * 60)
     people = []
     for i, (pid, _, conditions, _, _, device, routine) in enumerate(PATIENTS):
-        p = Patient(pid, conditions, seed=seed + i, device=device, routine=routine)
+        p = Patient(pid, conditions, seed=seed + i, device=device, routine=routine,
+                    addons=tuple(addons_for(conditions, device)))
         p.offline = p.offline_end = start - timedelta(days=1)          # no signal loss unless set below
         if minutes >= 120 and p.watch:                                 # the ward network does not drop out
             p.offline = start + timedelta(minutes=rng.randint(20, minutes - 40))

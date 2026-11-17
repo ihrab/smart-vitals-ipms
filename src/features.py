@@ -21,7 +21,8 @@ FRESH_FOR = {"heart_rate": timedelta(minutes=15), "spo2": timedelta(minutes=15),
 
 # Values no living patient can have: sensor errors, never alerts (R9)
 POSSIBLE = {"heart_rate": (25, 240), "spo2": (50, 100), "systolic_bp": (50, 260),
-            "diastolic_bp": (20, 160), "temperature": (30, 43), "glucose": (20, 800)}
+            "diastolic_bp": (20, 160), "temperature": (30, 43), "glucose": (20, 800),
+            "resp_rate": (4, 60), "skin_temp_change": (-5, 5)}
 
 
 def impossible(vital, value):

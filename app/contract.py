@@ -8,13 +8,15 @@ oxygen were simply missing, and the patient can look Normal. So every reading is
                  so it shows in the response, the audit log and the dashboard instead of disappearing.
 The contract itself is written down in docs/api.md.
 """
-VITALS = ["heart_rate", "spo2", "systolic_bp", "diastolic_bp", "temperature", "glucose"]
+VITALS = ["heart_rate", "spo2", "systolic_bp", "diastolic_bp", "temperature", "glucose", "resp_rate",
+          "skin_temp_change"]
 REQUIRED = {"message_id": str, "patient_id": str, "measured_at": str}
-OPTIONAL = {**{v: (int, float) for v in VITALS}, "activity": str, "edge_alert": bool, "edge_reason": str,
-            "location": str}
+OPTIONAL = {**{v: (int, float) for v in VITALS}, "irregular_rhythm": bool, "activity": str, "edge_alert": bool,
+            "edge_reason": str, "location": str}
 KNOWN = set(REQUIRED) | set(OPTIONAL)
 
-RENAMED = {"SpO2": "spo2", "spO2": "spo2", "SPO2": "spo2", "HR": "heart_rate", "heartRate": "heart_rate"}
+RENAMED = {"SpO2": "spo2", "spO2": "spo2", "SPO2": "spo2", "HR": "heart_rate", "heartRate": "heart_rate",
+           "RR": "resp_rate", "respiratoryRate": "resp_rate"}
 MG_DL_PER_MMOL_L = 18.016                 # glucose: 1 mmol/L = 18.016 mg/dL (molar mass of glucose / 10)
 
 
