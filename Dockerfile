@@ -12,6 +12,7 @@ COPY app/ app/
 COPY edge/ edge/
 COPY simulator/ simulator/
 COPY dashboard/ dashboard/
+COPY portal/ portal/
 COPY .streamlit/ .streamlit/
 COPY models/smart_vitals_model.joblib models/smart_vitals_model.json models/test_results.json models/
 

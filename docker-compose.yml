@@ -1,6 +1,7 @@
 # Start the whole system:   docker compose up --build
-#   API (+ interactive docs)  http://localhost:8000/docs
-#   Clinician dashboard       http://localhost:8501
+#   Doctor's portal           http://localhost:8000          (served by the API)
+#   API interactive docs      http://localhost:8000/docs
+#   Old Streamlit dashboard   http://localhost:8501          (kept as a fallback)
 # Secrets come from .env (copy .env.example first). Nothing secret is written in this file.
 services:
   api:
@@ -11,7 +12,7 @@ services:
       GATEWAY_KEY: ${GATEWAY_KEY}
       SMART_VITALS_DB: /data/smart_vitals.db
     volumes:
-      - vitals-data:/data            # readings and alerts survive a restart (R6)
+      - vitals-kit:/data             # readings and alerts survive a restart (R6)
     ports:
       - "8000:8000"
     healthcheck:
@@ -41,4 +42,4 @@ services:
         condition: service_healthy
 
 volumes:
-  vitals-data:
+  vitals-kit:                     # started 17 Nov 2026 with the modern wearable kit's data

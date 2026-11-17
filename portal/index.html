@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Smart Vitals · Doctor's portal</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Manrope:wght@300;400;500;600;700&amp;display=swap">
+<link rel="stylesheet" href="app.css">
+<script src="app.js" defer></script>
+</head>
+<body>
+<div id="login" class="login" hidden>
+  <form id="login-form" class="login-card" autocomplete="on">
+    <div class="brand">SMART VITALS</div>
+    <p class="muted">Remote patient monitoring · MedLink Community Health Trust</p>
+    <label for="username">Username</label>
+    <input id="username" name="username" autocomplete="username" required placeholder="dr.khan">
+    <label for="password">Password</label>
+    <input id="password" name="password" type="password" autocomplete="current-password" required>
+    <p id="login-error" class="error" role="alert" hidden></p>
+    <button class="btn primary wide" type="submit">Log in</button>
+    <p class="faint small">Prototype for CMS22301. Simulated patients with made-up names only: not a medical device.</p>
+  </form>
+</div>
+
+<div id="app" hidden>
+  <header class="top">
+    <a class="brand" href="#/">SMART VITALS</a>
+    <nav aria-label="Main">
+      <a href="#/" data-nav="board">Patients</a>
+      <a href="#/alerts" data-nav="alerts">Alerts <span id="alert-count" class="count" hidden></span></a>
+      <a href="#/accuracy" data-nav="accuracy">Accuracy</a>
+      <a href="#/log" data-nav="log">Activity log</a>
+    </nav>
+    <div class="spacer"></div>
+    <span id="live" class="live" aria-live="polite"><span class="dot"></span><span id="live-text">Connecting…</span></span>
+    <span id="who" class="muted"></span>
+    <button id="logout" class="btn ghost" type="button">Log out</button>
+  </header>
+  <div id="offline" class="offline" role="status" hidden>Connection to the server lost. Showing the last data received; retrying…</div>
+  <main id="view" tabindex="-1"></main>
+</div>
+</body>
+</html>

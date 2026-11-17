@@ -4,23 +4,44 @@ Who can call what:
   * phone gateways  -> POST /ingest            (device key in the X-Device-Key header)
   * clinicians      -> everything else         (log in at POST /auth/login, then send the token)
 A clinician only ever sees their own patients: anything else is refused with HTTP 403 (R5, test T4).
+The doctor's portal (portal/) is served at /portal and uses only these endpoints, like any other client.
 """
+import json
 import os
 import secrets
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
 from typing import List, Optional
 
-from fastapi import Body, Depends, FastAPI, Header, HTTPException
+import pandas as pd
+from fastapi import Body, Depends, FastAPI, Header, HTTPException, Request
+from fastapi.responses import RedirectResponse
+from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 import src.settings  # noqa: F401  (reads .env)
-from app import contract, db, monitor
+from app import contract, db, insights, monitor
 from app.security import check_password, new_session
 
+ROOT = Path(__file__).resolve().parents[1]
 GATEWAY_KEY = os.environ.get("GATEWAY_KEY", "dev-gateway-key")     # set a real one in .env
 app = FastAPI(title="Smart Vitals API", version="1.0",
               description="Intelligent Patient Monitoring System for MedLink (simulated data only).")
 con = db.connect()
+
+# The portal may only load its own files and Google's font files: an injected script could not run (XSS)
+PORTAL_POLICY = ("default-src 'self'; style-src 'self' https://fonts.googleapis.com; "
+                 "font-src https://fonts.gstatic.com; img-src 'self' data:; frame-ancestors 'none'")
+
+
+@app.middleware("http")
+async def security_headers(request: Request, call_next):
+    response = await call_next(request)
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    if request.url.path.startswith("/portal"):
+        response.headers["Content-Security-Policy"] = PORTAL_POLICY
+        response.headers["Referrer-Policy"] = "no-referrer"
+    return response
 
 
 def use_database(path):
@@ -241,3 +262,86 @@ def set_thresholds(patient_id: str, body: Thresholds, me=Depends(clinician)):
 def audit_log(me=Depends(clinician)):
     rows = con.execute("SELECT * FROM audit WHERE clinician_id = ? ORDER BY id DESC LIMIT 200", (me["id"],)).fetchall()
     return [dict(r) for r in rows]
+
+
+# ---------- the doctor's portal ----------
+READING_COLUMNS = "patient_id, measured_at, status, score, activity, " + ", ".join(insights.MEASURES)
+
+
+def recent_readings(patient_ids, since):
+    marks = ", ".join("?" * len(patient_ids))
+    return insights.readings_frame(con.execute(
+        f"SELECT {READING_COLUMNS} FROM readings WHERE patient_id IN ({marks}) AND measured_at >= ? ORDER BY measured_at",
+        (*patient_ids, since.isoformat())).fetchall())
+
+
+def patient_card(p, data, open_alerts, now):
+    latest = insights.latest_values(data, now)
+    word, why = insights.state(p, data, latest, open_alerts, now)
+    return {"id": p["id"], "name": p["name"], "age_band": p["age_band"], "conditions": p["conditions"],
+            "risk_group": p["risk_group"], "device": p["device"], "kit": insights.kit_text(p),
+            "spo2_target": monitor.thresholds_for(con, p["id"]).get("spo2_low"),
+            "state": word, "why": why, "latest": latest,
+            "changes": insights.changes(latest, insights.usual(data, now))[:3],
+            "activity": data.activity.dropna().iloc[-1] if data.activity.notna().any() else None,
+            "last_reading": data.measured_at.iloc[-1] if len(data) else None,
+            "spark": {"heart_rate": insights.spark(data, now, "heart_rate"), "spo2": insights.spark(data, now, "spo2")},
+            "alert": open_alerts[0] if open_alerts else None}
+
+
+@app.get("/overview")
+def overview(me=Depends(clinician)):
+    """Everything the triage board needs, for my patients only, in one call."""
+    now = pd.Timestamp.now(tz="UTC")
+    patients = [dict(r) for r in con.execute("SELECT * FROM patients WHERE clinician_id = ? ORDER BY id", (me["id"],))]
+    data = recent_readings([p["id"] for p in patients], now - insights.BASELINE[0]) if patients else None
+    alerts = [monitor.with_escalation(r) for r in con.execute(
+        "SELECT * FROM alerts WHERE clinician_id = ? AND status = 'open' ORDER BY measured_at DESC", (me["id"],))]
+    cards = [patient_card(p, data[data.patient_id == p["id"]], [a for a in alerts if a["patient_id"] == p["id"]], now)
+             for p in patients]
+    return {"now": now.isoformat(), "clinician": me["display_name"], "patients": cards}
+
+
+@app.get("/patients/{patient_id}/story")
+def story(patient_id: str, hours: float = 24, me=Depends(clinician)):
+    """One patient's day for the patient page: every measurement on one timeline, and what happened."""
+    p = own_patient(patient_id, me)
+    hours = min(max(hours, 1), 24 * 7)
+    now = pd.Timestamp.now(tz="UTC")
+    since = now - timedelta(hours=hours)
+    data = recent_readings([patient_id], min(since, now - insights.BASELINE[0]))
+    window = data[data.time >= since]
+    alerts = [monitor.with_escalation(r) for r in con.execute(
+        "SELECT * FROM alerts WHERE patient_id = ? AND (status = 'open' OR created_at >= ?) ORDER BY created_at DESC",
+        (patient_id, since.isoformat()))]
+    changed = [dict(r) for r in con.execute(
+        "SELECT at, detail FROM audit WHERE patient_id = ? AND action = 'changed thresholds' AND at >= ?",
+        (patient_id, since.isoformat()))]
+    limits = monitor.thresholds_for(con, patient_id)
+    latest = insights.latest_values(data, now)
+    open_alerts = [a for a in alerts if a["status"] == "open"]
+    word, why = insights.state(p, data, latest, open_alerts, now)
+    monitor.audit(con, "viewed patient", me["id"], patient_id); con.commit()
+    series = {"t": window.measured_at.tolist(), "status": window.status.where(window.status.notna(), None).tolist()}
+    for m in insights.MEASURES:
+        series[m] = [None if pd.isna(v) else float(v) for v in window[m]]
+    return {"now": now.isoformat(), "from": since.isoformat(), "hours": hours,
+            "patient": {**patient_card(p, data, open_alerts, now), "state": word, "why": why},
+            "every": insights.device_every(p), "limits": limits, "usual": insights.usual(data, now),
+            "score": insights.score_breakdown(p, latest, limits), "alerts": alerts,
+            "activity": insights.activity_segments(window),
+            "events": insights.events(p, window, alerts, changed), "series": series}
+
+
+@app.get("/accuracy")
+def accuracy(me=Depends(clinician)):
+    """The measured results shown on the portal's Accuracy page (models/test_results.json)."""
+    return json.loads((ROOT / "models" / "test_results.json").read_text())
+
+
+@app.get("/", include_in_schema=False)
+def home():
+    return RedirectResponse("/portal/")
+
+
+app.mount("/portal", StaticFiles(directory=ROOT / "portal", html=True, check_dir=False), name="portal")
