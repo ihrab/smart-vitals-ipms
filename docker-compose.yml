@@ -32,7 +32,7 @@ services:
 
   simulator:
     build: .
-    command: python -m simulator.run --hours 6 --speed ${SIM_SPEED:-1} ${SIM_DEMO:-}
+    command: python -m simulator.run --hours 24 ${SIM_DEMO:-}
     environment:
       API_URL: http://api:8000
       GATEWAY_KEY: ${GATEWAY_KEY}

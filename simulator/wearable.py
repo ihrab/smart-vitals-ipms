@@ -41,7 +41,7 @@ class Patient:
     seed: int = 0
     device: str = "hospital monitor"
     routine: str = "inpatient"                      # worker / retired / inpatient
-    episodes: list = field(default_factory=list)   # (start, end, kind)
+    episodes: list = field(default_factory=list)   # (start, end, kind) or (start, end, kind, ramp-in time)
     frozen: tuple = None                            # (start, end) the watch repeats one reading
     rng: random.Random = None
 
@@ -86,11 +86,11 @@ class Patient:
         return self.device == "smartwatch" and when.hour == 7 and when.minute < 30
 
     def strength(self, when, kind):
-        """0 to 1: how far into an episode of this kind the patient is (ramps in over 15 min)."""
+        """0 to 1: how far into an episode of this kind the patient is (ramps in over 15 min unless set)."""
         best = 0.0
-        for start, end, k in self.episodes:
+        for start, end, k, *ramp in self.episodes:
             if k == kind and start <= when <= end:
-                best = max(best, min(1.0, (when - start) / timedelta(minutes=15)))
+                best = max(best, min(1.0, (when - start) / (ramp[0] if ramp else timedelta(minutes=15))))
         return best
 
     def _due(self, vital, when):

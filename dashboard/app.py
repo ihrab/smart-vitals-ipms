@@ -55,7 +55,7 @@ SOURCE = {"model": "Early-warning score", "watch score": "Watch early-warning sc
 ACTIVITY_WORDS = {"sleeping": "Asleep", "resting": "Resting", "working": "At work", "walking": "Walking or commuting",
                   "exercise": "Exercising"}
 ORDER = ["Normal", "Warning", "Critical"]
-NO_SIGNAL = pd.Timedelta(minutes=5)       # nothing measured for this long: the phone is probably offline
+NO_SIGNAL = pd.Timedelta(minutes=12)      # longer than two of the phone's 5-minute batches: probably offline
 SCORE_FULL = 7                            # a score ring is full at 7 NEWS2 points
 MIN_SPAN = {"heart_rate": 30, "spo2": 10, "systolic_bp": 40, "temperature": 2, "glucose": 60}   # chart y-axis
 
@@ -746,16 +746,17 @@ with tab_accuracy:
     for p in call("GET", "/patients"):
         data = readings(p["id"], int(span.split()[0]))
         row = {"Patient": f'{p.get("name") or ""} ({p["id"]})', "Device": LABELS[p["device"]]}
-        row.update({VITALS[v][0]: int(data[v].notna().sum()) if not data.empty else 0 for v in VITALS})
-        row["Flags (score 4+)"] = int((data.score.fillna(0) >= 4).sum()) if not data.empty else 0
+        row.update({f"{VITALS[v][0]} readings": int(data[v].notna().sum()) if not data.empty else 0 for v in VITALS})
+        row["Readings flagged (score 4+)"] = int((data.score.fillna(0) >= 4).sum()) if not data.empty else 0
         received.append(row)
         if not data.empty and p["device"] not in WEARABLES:
             data = data[data.status.isin(ORDER)].reset_index(drop=True)
             data["reference"] = reference_labels(data, call("GET", f"/patients/{p['id']}/thresholds"))
             checked.append(data)
     st.dataframe(pd.DataFrame(received), hide_index=True, use_container_width=True)
-    st.caption("Number of measurements received for each vital sign. A watch sends heart rate every minute but oxygen "
-               "only every 10-30 minutes (more often when it re-checks a low value), and nothing else.")
+    st.caption("How many measurements arrived for each vital sign in this period (counts, not values). A watch sends "
+               "heart rate every minute (about 60 an hour) but oxygen only every 10-30 minutes, more often when it "
+               "re-checks a low value.")
     if checked:
         live_data = pd.concat(checked)
         truth, said = live_data.reference, live_data.status

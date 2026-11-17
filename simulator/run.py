@@ -1,13 +1,19 @@
 """Run the IoT-style feed: 13 patients, each with a device and a phone or ward gateway (R2, R9).
 
-    python -m simulator.run                      # 6 hours of history, then live: 1 reading/min per patient
-    python -m simulator.run --speed 6 --demo     # live 6x faster; P003's emergency starts after 30 ticks
+    python -m simulator.run                      # the last 24 h of history, then live: 1 reading/min per patient
+    python -m simulator.run --demo               # ... and P003's scripted emergency starts 2 minutes into live
     python -m simulator.run --hours 6 --no-live  # history only
 
-History mode replays the last few hours quickly so the dashboard has trends. It is a calm day: nobody
+One clock: every reading describes the real minute it is stamped with, so "every minute" on the dashboard
+really is every minute and a patient's day (asleep, at work, watch charging) matches the time of day.
+Every reading's ID is the patient plus that minute (P003-202611171432), in history and live alike, so the
+feed is safe to restart: a minute that is already stored is ignored by the API, never stored twice.
+
+History mode replays the last day quickly so the dashboard has trends. It is a calm day: nobody
 deteriorates, but every community patient loses signal once (e.g. on the Underground), so the phone buffers and
 sends the readings late (R9), and the usual sensor problems still happen. Live mode then sends one
-reading per patient per tick. With --demo, one scripted emergency shows the whole alert path.
+reading per patient per minute. With --demo, one scripted emergency shows the whole alert path in real
+time: the illness develops faster than a real one, the clock does not.
 """
 import argparse
 import os
@@ -71,46 +77,54 @@ def history(people, gateways, start, minutes):
         gw.set_online(True); gw.flush()
 
 
-def live(people, gateways, speed, demo, ticks):
-    """With demo set to N: P003 (COPD) deteriorates from tick N and has no signal from tick N+8 to N+14."""
-    sim = datetime.now(timezone.utc)
-    if demo is not None:
-        p003 = next(p for p in people if p.pid == "P003")
-        p003.episodes.append((sim + timedelta(minutes=demo), sim + timedelta(minutes=demo + 120), "copd exacerbation"))
-    tick = 0
+def this_minute():
+    return datetime.now(timezone.utc).replace(second=0, microsecond=0)
+
+
+def schedule_demo(people, start):
+    """P003 (COPD) deteriorates from `start`, reaching full strength within 6 minutes, and loses signal
+    from 7 to 10 minutes in: the phone alarms her and buffers, the clinician gets the readings when it returns."""
+    p003 = next(p for p in people if p.pid == "P003")
+    p003.episodes.append((start, start + timedelta(hours=2), "copd exacerbation", timedelta(minutes=6)))
+    return start + timedelta(minutes=7), start + timedelta(minutes=10)
+
+
+def live(people, gateways, demo, ticks):
+    """One reading per patient per real minute, stamped with that minute (the same ID scheme as history)."""
+    no_signal = schedule_demo(people, this_minute() + timedelta(minutes=demo)) if demo is not None else None
+    tick, last = 0, None
     while ticks is None or tick < ticks:
-        tick += 1; sim += timedelta(minutes=1)
-        real = datetime.now(timezone.utc).replace(microsecond=0)
+        now = this_minute()
+        if now == last:                                        # wait for the next minute
+            time.sleep(max(1.0, 60 - datetime.now(timezone.utc).second))
+            continue
+        last, tick = now, tick + 1
         for p in people:
             gw = gateways[p.pid]
-            if demo is not None and p.pid == "P003":
-                gw.set_online(not (demo + 8 <= tick < demo + 14))     # no signal during the emergency
-            r = p.reading(sim)
-            if r is None:
+            if no_signal and p.pid == "P003":
+                gw.set_online(not (no_signal[0] <= now < no_signal[1]))
+            r = p.reading(now)
+            if r is None:                                      # watch off charging
                 continue
-            r["measured_at"] = real.isoformat()
-            r["message_id"] = f"{p.pid}-live-{real:%Y%m%d%H%M%S}"
             gw.receive(r)
             if gw.local_alarms and gw.local_alarms[-1][0] == r["measured_at"]:
                 print(f"  PHONE ALARM {p.pid}: {gw.local_alarms[-1][1]}{'' if gw.online else '  (no signal: buffered)'}")
-        print(f"live minute {tick}: readings from {len(people)} patients")
-        time.sleep(60 / speed)
+        print(f"live {now:%H:%M}: readings from {len(people)} patients")
 
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--hours", type=float, default=6, help="hours of history to replay first")
-    ap.add_argument("--speed", type=float, default=1, help="live ticks per real minute")
-    ap.add_argument("--demo", type=int, nargs="?", const=30, default=None, metavar="TICKS",
-                    help="scripted emergency for P003 after this many live ticks (default 30)")
+    ap.add_argument("--hours", type=float, default=24, help="hours of history to replay first")
+    ap.add_argument("--demo", type=int, nargs="?", const=2, default=None, metavar="MINUTES",
+                    help="scripted emergency for P003 this many minutes into live mode (default 2)")
     ap.add_argument("--no-live", action="store_true")
-    ap.add_argument("--ticks", type=int, default=None, help="stop live mode after this many ticks")
+    ap.add_argument("--ticks", type=int, default=None, help="stop live mode after this many minutes")
     ap.add_argument("--seed", type=int, default=7)
     args = ap.parse_args()
 
     random.seed(args.seed)
     stats = {}
-    start = datetime.now(timezone.utc).replace(second=0, microsecond=0) - timedelta(hours=args.hours)
+    start = this_minute() - timedelta(hours=args.hours)
     people = build_patients(start, args.hours, args.seed)
     gateways = {p.pid: PhoneGateway(make_sender(stats), location=lambda: "51.5072,-0.1276 (approx.)") for p in people}
 
@@ -122,7 +136,7 @@ def main():
     if not args.no_live:
         print("Live monitoring (Ctrl+C to stop) ...")
         try:
-            live(people, gateways, args.speed, args.demo, args.ticks)
+            live(people, gateways, args.demo, args.ticks)
         except KeyboardInterrupt:
             pass
 
