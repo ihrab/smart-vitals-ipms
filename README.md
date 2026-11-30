@@ -52,7 +52,7 @@ Comparison of four models, the threshold trade-off, fairness and the sepsis chec
 cp .env.example .env          # then choose your own SEED_PASSWORD and GATEWAY_KEY
 docker compose up --build
 ```
-Doctor's portal: http://localhost:8080 · API and interactive docs: http://localhost:8000/docs (log in as `dr.khan`, `dr.patel` or `dr.ahmed` with your `SEED_PASSWORD`). The demo patients have made-up names. For the presentation demo: `SIM_DEMO=--demo docker compose up` (Margaret Hughes's scripted emergency starts 2 minutes after the feed goes live and reaches the clinician within about 10 minutes, in real time).
+Doctor's portal: http://localhost:8080 · API and interactive docs: http://localhost:8000/docs (log in as `community1`, `community2` or `ward1` with your `SEED_PASSWORD`). Patients have no names: they are shown as Patient A to Patient M with their IDs. For the presentation demo: `SIM_DEMO=--demo docker compose up` (Patient C's scripted emergency starts 2 minutes after the feed goes live and reaches the clinician within about 10 minutes, in real time).
 
 **Option B: on your own computer (Python 3.12)**
 ```bash
@@ -62,7 +62,7 @@ copy .env.example .env                               # edit the values
 python -m app.seed                                   # demo clinicians and patients
 uvicorn app.main:app --host 127.0.0.1 --port 8000    # terminal 1: the API, and the portal at http://127.0.0.1:8000/portal
 python -m simulator.run                              # terminal 2: 24 h of history, then live (add --demo for the emergency)
-pytest                                               # 90 automatic tests (on Windows with Smart App Control: run them in Docker)
+pytest                                               # 91 automatic tests (on Windows with Smart App Control: run them in Docker)
 ```
 
 **Rebuild the model from the open data**

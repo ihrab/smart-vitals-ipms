@@ -1,11 +1,12 @@
-"""Create the demo clinicians and patients (all made up: no real people).
+"""Create the demo clinicians and patients (all invented: no real people, and no names at all).
 
     python -m app.seed            # password from the SEED_PASSWORD environment variable (.env)
 
 Most MedLink patients live their normal lives - at home, at work, out and about - wearing only a
 smartwatch or a fitness band. A few are on a hospital ward with a bedside monitor.
-  * Dr Khan and Dr Patel: 5 community patients each (watch or band)
-  * Dr Ahmed: 3 hospital ward patients (bedside monitor)
+  * Community clinicians 1 and 2: 5 community patients each (watch or band)
+  * Ward clinician 1: 3 hospital ward patients (bedside monitor)
+Patients are labelled Patient A to Patient M (with their pseudonymous ID, P001 to P013): no names (R7).
 Every clinician has a mix of Low, Medium and High risk (R1) and sees only their own patients (R5).
 """
 import os
@@ -15,13 +16,14 @@ from app.security import hash_password
 from src.devices import addons_for, kit
 from src.risk import risk_group
 
-CLINICIANS = [("dr.khan", "Dr A. Khan"), ("dr.patel", "Dr S. Patel"), ("dr.ahmed", "Dr R. Ahmed")]
+# (username, shown as, earlier username: renamed in place so their patients, alerts and history stay with them)
+CLINICIANS = [("community1", "Community clinician 1", "dr.khan"), ("community2", "Community clinician 2", "dr.patel"),
+              ("ward1", "Ward clinician 1", "dr.ahmed")]
 
-# Made-up names (no real people), so a clinician can say who they are calling.
-NAMES = {"P001": "Daniel Okafor", "P002": "Aisha Rahman", "P003": "Margaret Hughes", "P004": "Tom Kowalski",
-         "P005": "Priya Shah", "P006": "George Bennett", "P007": "Chloe Martin", "P008": "Kwame Mensah",
-         "P009": "Eileen Murphy", "P010": "Jamie Li", "P011": "Arthur Wilson", "P012": "Fatima Begum",
-         "P013": "Hamid Karimi"}
+
+def label(pid):
+    """P001 -> 'Patient A' ... P013 -> 'Patient M': a label to talk about, not a name (data minimisation, R7)."""
+    return "Patient " + chr(ord("A") + int(pid[1:]) - 1)
 
 # patient ID, clinician, conditions, recent admission, age band, device, daily routine
 PATIENTS = [
@@ -43,7 +45,9 @@ PATIENTS = [
 
 def seed(con, password):
     ids = []
-    for username, name in CLINICIANS:
+    for username, name, earlier in CLINICIANS:
+        con.execute("UPDATE clinicians SET username = ?, display_name = ? WHERE username = ?", (username, name, earlier))
+        con.execute("UPDATE clinicians SET display_name = ? WHERE username = ?", (name, username))
         con.execute("INSERT OR IGNORE INTO clinicians (username, display_name, password_hash) VALUES (?, ?, ?)",
                     (username, name, hash_password(password)))
         ids.append(con.execute("SELECT id FROM clinicians WHERE username = ?", (username,)).fetchone()["id"])
@@ -53,8 +57,7 @@ def seed(con, password):
                     (pid, ids[who], risk_group(conditions, admitted), ", ".join(conditions) or "none",
                      int("diabetes" in conditions), age, device))
         addons = addons_for(conditions, device)
-        con.execute("UPDATE patients SET name = COALESCE(name, ?), addons = ? WHERE id = ?",
-                    (NAMES[pid], ",".join(addons), pid))
+        con.execute("UPDATE patients SET name = ?, addons = ? WHERE id = ?", (label(pid), ",".join(addons), pid))
         limits = starting_limits(conditions, device, addons)
         if limits:
             con.execute(f"INSERT OR IGNORE INTO thresholds (patient_id, {', '.join(limits)}, updated_by, updated_at) "

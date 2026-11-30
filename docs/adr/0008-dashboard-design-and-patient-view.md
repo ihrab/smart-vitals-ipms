@@ -1,6 +1,6 @@
 # ADR 8: Dashboard design ("who needs me now") and a patient-facing view
 
-**Status:** accepted; the patient view was removed on 17 Nov 2026 (the client does not need a patient portal), and the dashboard is being replaced by the web portal in ADR 10
+**Status:** accepted; on 30 Nov 2026 the made-up names were replaced by letter labels (Patient A to M) at the client's request; the patient view was removed on 17 Nov 2026 (the client does not need a patient portal), and the dashboard is being replaced by the web portal in ADR 10
 **Date:** 16 November 2026
 
 ## Context

@@ -1,7 +1,7 @@
 # Start the whole system:   docker compose up --build
 #   Doctor's portal           http://localhost:8080          (portal container: nginx, talks only to the API)
 #   API interactive docs      http://localhost:8000/docs
-# Demo with Margaret Hughes's scripted emergency:   SIM_DEMO=--demo docker compose up --build
+# Demo with Patient C's scripted emergency:   SIM_DEMO=--demo docker compose up --build
 # Secrets come from .env (copy .env.example first). Nothing secret is written in this file.
 services:
   api:

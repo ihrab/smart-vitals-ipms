@@ -28,7 +28,7 @@ CREATE TABLE IF NOT EXISTS sessions (
 );
 CREATE TABLE IF NOT EXISTS patients (
     id           TEXT PRIMARY KEY,         -- pseudonymous ID, e.g. P001: no addresses or dates of birth (R7)
-    name         TEXT,                     -- made-up demo name (clinicians need a name to call the patient)
+    name         TEXT,                     -- a label, not a name: 'Patient A' (R7)
     clinician_id INTEGER NOT NULL REFERENCES clinicians(id),
     risk_group   TEXT NOT NULL CHECK (risk_group IN ('Low', 'Medium', 'High')),   -- R1
     conditions   TEXT NOT NULL,

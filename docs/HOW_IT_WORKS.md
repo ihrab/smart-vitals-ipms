@@ -47,7 +47,7 @@ I played the same day through three designs while a COPD patient had **no signal
 ## 5. Security and privacy
 - Passwords are stored as **hashes** (scrambled, can't be reversed) – `app/security.py`.
 - A clinician asking for another clinician's patient gets **HTTP 403 (forbidden)**, and it is written to the **audit log**.
-- Patients have an ID (**P001, P002...**) and a **made-up** name, so a clinician knows who to call; no addresses or dates of birth. Location is kept **only** with Critical alerts.
+- Patients have an ID (**P001, P002...**) and a letter label (**Patient A to Patient M**): no names, addresses or dates of birth. Location is kept **only** with Critical alerts.
 - A **patient** can log in to see their own readings only. Their token cannot open any clinician page (HTTP 401), and there is no way to ask for another patient's data.
 - Secrets live in `.env`, which never goes to GitHub.
 

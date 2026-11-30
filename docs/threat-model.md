@@ -36,7 +36,7 @@ TB4 (data leaving MedLink, e.g. research exports) does not exist in the prototyp
 | api | **E**levation of privilege / BOLA: read another clinician's patient | Ownership check on every endpoint that takes a patient or alert ID → 403 + audit (T4); the portal has no database access | No admin role (not needed for the prototype) |
 | api | **R**epudiation: "I never changed that limit" | Audit log of log-ins, views (once per 30 min), refusals, acknowledgements, limit changes **with a required reason** | Audit log is not tamper-proof (append-only storage would be) |
 | TB3 model file | **T**ampering: a swapped or changed model | SHA-256 fingerprint in the model card, checked **before** loading; any change stops the API (`test_a_swapped_or_changed_model_file_is_refused`) | The fingerprint sits next to the file: an attacker with write access to both could change both (sign it in a deployment) |
-| api, database | **I**nformation disclosure: stolen database | Passwords only as hashes; pseudonymous IDs and made-up names; no addresses or dates of birth; location only with Critical alerts | Not encrypted at rest |
+| api, database | **I**nformation disclosure: stolen database | Passwords only as hashes; pseudonymous IDs and letter labels, no names; no addresses or dates of birth; location only with Critical alerts | Not encrypted at rest |
 | api | **D**enial of service: a flood of readings or log-ins | Batching on the phone; contract rejects malformed readings early | No rate limiting or API gateway |
 | Repository | **I**nformation disclosure: secrets in Git | `.env`, raw data and the database are git-ignored; nothing secret in `docker-compose.yml` | Compose secrets (`/run/secrets`) would be tidier than environment variables |
 

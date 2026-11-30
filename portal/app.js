@@ -368,7 +368,8 @@ function drawTimeline(story) {
   const rows = [];
 
   // what the patient was doing
-  const actColour = { sleeping: "#18233a", resting: "#1d2b45", working: "#22344f", walking: "#2a3d5c", exercise: "#34507a" };
+  const actColour = { sleeping: "rgba(129,140,248,.16)", resting: "rgba(103,232,249,.10)", working: "rgba(103,232,249,.17)",
+                      walking: "rgba(179,157,255,.22)", exercise: "rgba(179,157,255,.32)" };
   const segs = story.activity.map(s => {
     const a = Math.max(0, x(ms(s.start))), b = Math.min(W, x(ms(s.end)) + W / (story.hours * 60));
     const label = b - a > 70 ? `<text x="${a + 6}" y="19" fill="#c5d3ea" font-size="11">${esc(ACTIVITY[s.activity] || s.activity)}</text>` : "";
@@ -401,7 +402,7 @@ function drawTimeline(story) {
     for (const ax of alertLines) svg += `<line x1="${ax.toFixed(1)}" x2="${ax.toFixed(1)}" y1="0" y2="${H}" stroke="#ff7a66" stroke-width="1.5"/>`;
     const sparse = every >= 60 || known.length < 40;
     if (sparse) {
-      svg += known.map(([tt, v]) => `<circle cx="${x(tt).toFixed(1)}" cy="${y(v).toFixed(1)}" r="3.5" fill="#8ec5ff"/>`).join("");
+      svg += known.map(([tt, v]) => `<circle cx="${x(tt).toFixed(1)}" cy="${y(v).toFixed(1)}" r="3.5" fill="#7dd3fc"/>`).join("");
     } else {
       const gap = Math.max(3 * every, 15) * 60000;
       let run = [], prev = null;
@@ -411,8 +412,8 @@ function drawTimeline(story) {
         run.push(`${x(tt).toFixed(1)},${y(v).toFixed(1)}`); prev = tt;
       }
       runs.push(run);
-      svg += runs.map(r => r.length > 1 ? `<polyline points="${r.join(" ")}" fill="none" stroke="#8ec5ff" stroke-width="1.6" stroke-linejoin="round"/>`
-                                        : `<circle cx="${r[0].split(",")[0]}" cy="${r[0].split(",")[1]}" r="2" fill="#8ec5ff"/>`).join("");
+      svg += runs.map(r => r.length > 1 ? `<polyline points="${r.join(" ")}" fill="none" stroke="#7dd3fc" stroke-width="1.6" stroke-linejoin="round"/>`
+                                        : `<circle cx="${r[0].split(",")[0]}" cy="${r[0].split(",")[1]}" r="2" fill="#7dd3fc"/>`).join("");
     }
     if (m === "heart_rate" || m === "spo2") {        // readings the early-warning check flagged
       svg += vals.map((v, i) => v != null && (story.series.status[i] === "Warning" || story.series.status[i] === "Critical")
@@ -431,7 +432,7 @@ function drawTimeline(story) {
     const any = r.some(v => v === 1);
     rows.push(`<div class="tl-label" data-m="irregular_rhythm"><div class="k">Heart rhythm</div><div class="v small">${any ? "Irregular episodes" : "Regular"}</div><div class="at"></div></div>
       <div class="tl-row band tl-plot"><svg class="tl-svg" viewBox="0 0 ${W} 30" width="${W}" height="30" role="img" aria-label="Irregular rhythm episodes">
-        <line x1="0" x2="${W}" y1="15" y2="15" stroke="#1e2128"/>${blocks}</svg></div>`);
+        <line x1="0" x2="${W}" y1="15" y2="15" stroke="rgba(255,255,255,.08)"/>${blocks}</svg></div>`);
   }
   // time axis
   const stepH = story.hours <= 6 ? 1 : story.hours <= 24 ? 3 : 12;

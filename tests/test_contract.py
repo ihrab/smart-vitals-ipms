@@ -65,13 +65,13 @@ def test_end_to_end_app_2_reading_reaches_the_clinicians_history(api):
     phone = PhoneGateway(send=lambda batch: post_batch(api, batch),
                          batch_every=1)
     phone.receive(reading("P001", 0, msg="P001-e2e", **APP_2))
-    history = api.get("/patients/P001/readings", params={"hours": 24 * 3650}, headers=login(api, "dr.khan")).json()
+    history = api.get("/patients/P001/readings", params={"hours": 24 * 3650}, headers=login(api, "community1")).json()
     assert [(r["message_id"], r["spo2"], r["heart_rate"]) for r in history] == [("P001-e2e", 86.7, 88)]
 
 
 # ---------- safe limit changes (R10) ----------
 def test_changing_a_limit_needs_a_reason_and_a_possible_value(api):
-    khan = login(api, "dr.khan")
+    khan = login(api, "community1")
     no_reason = api.put("/patients/P003/thresholds", json={"spo2_low": 88}, headers=khan)
     assert no_reason.status_code == 422 and "a reason is required" in no_reason.json()["detail"]["problems"][0]
     impossible = api.put("/patients/P003/thresholds", json={"spo2_low": 40, "reason": "typo"}, headers=khan)
@@ -87,5 +87,5 @@ def test_changing_a_limit_needs_a_reason_and_a_possible_value(api):
 # ---------- the missing-data signal ----------
 def test_patient_list_says_when_oxygen_was_last_measured(api):
     send(api, reading("P001", 0, **HEALTHY), reading("P001", 5, heart_rate=75))          # second one: no oxygen
-    me = next(p for p in api.get("/patients", headers=login(api, "dr.khan")).json() if p["id"] == "P001")
+    me = next(p for p in api.get("/patients", headers=login(api, "community1")).json() if p["id"] == "P001")
     assert me["last_reading"].startswith("2026-11-20T09:05") and me["last_spo2"].startswith("2026-11-20T09:00")

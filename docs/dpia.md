@@ -4,12 +4,12 @@ A DPIA is required before processing that is likely to result in a high risk to 
 Smart Vitals processes **health data (special category data, Article 9) continuously, at scale, from connected
 devices, with automated decision support**, which the ICO lists as likely high-risk. This is a short DPIA for the
 prototype, following the ICO's structure. No real patient data is used anywhere (R7): training and testing use open,
-de-identified PhysioNet datasets; the live system uses simulated patients with made-up names.
+de-identified PhysioNet datasets; the live system uses simulated patients labelled Patient A to Patient M, with no names.
 
 ## 1. The processing
 - **Purpose:** spot early signs of deterioration in MedLink patients with chronic conditions and alert their own
   clinician, so they can act before a crisis (direct care).
-- **Data:** patient ID, made-up name, age band, conditions, device kit; vital signs (heart rate, SpO2, breathing
+- **Data:** patient ID and a letter label (Patient A), age band, conditions, device kit; vital signs (heart rate, SpO2, breathing
   rate, blood pressure, glucose, skin-temperature change, rhythm), activity (asleep, working, walking), alerts,
   clinician actions. **Location only** with an urgent reading, stored only with a Critical alert.
 - **People:** patients (often older and unwell), clinicians.

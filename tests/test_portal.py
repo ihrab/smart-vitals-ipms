@@ -71,17 +71,17 @@ def test_readings_the_phone_kept_during_no_signal_become_one_event(api):
                        "heart_rate": 70, "spo2": 97})
     kept = main.con.execute("SELECT COUNT(*) FROM readings WHERE buffered = 1").fetchone()[0]
     assert kept == 3
-    story = api.get("/patients/P004/story", params={"hours": 1}, headers=login(api, "dr.khan")).json()
+    story = api.get("/patients/P004/story", params={"hours": 1}, headers=login(api, "community1")).json()
     texts = [e["text"] for e in story["events"] if e["kind"] == "gap"]
     assert len(texts) == 1 and "the phone kept 3 readings" in texts[0]
 
 
 def test_overview_is_my_patients_only_with_states_and_changes(api):
     send(api, reading("P001", 0, **HEALTHY), reading("P006", 0, **HEALTHY))
-    board = api.get("/overview", headers=login(api, "dr.khan")).json()
+    board = api.get("/overview", headers=login(api, "community1")).json()
     assert [p["id"] for p in board["patients"]] == ["P001", "P002", "P003", "P004", "P005"]
     p1 = board["patients"][0]
-    assert p1["name"] == "Daniel Okafor" and p1["kit"] == ["Fitness band", "BP bracelet"]
+    assert p1["name"] == "Patient A" and p1["kit"] == ["Fitness band", "BP bracelet"]
     assert {"state", "why", "latest", "changes", "spark", "alert"} <= set(p1)
 
 
@@ -91,7 +91,7 @@ def test_story_has_one_timeline_and_is_audited(api):
         t = now - timedelta(minutes=m)
         send(api, {"message_id": f"P002-{t:%H%M}", "patient_id": "P002", "measured_at": t.isoformat(),
                    "heart_rate": 80, "spo2": 97, "resp_rate": 15, "activity": "resting"})
-    khan = login(api, "dr.khan")
+    khan = login(api, "community1")
     story = api.get("/patients/P002/story", params={"hours": 6}, headers=khan).json()
     assert len(story["series"]["t"]) == 30 and story["series"]["resp_rate"][0] == 15
     assert story["every"]["glucose"] == 5 and story["every"]["systolic_bp"] == 120     # P002's kit
@@ -110,4 +110,4 @@ def test_portal_is_served_with_a_strict_security_policy(api):
     assert "default-src 'self'" in policy and "unsafe-inline" not in policy
     assert api.get("/", follow_redirects=False).headers["location"] == "/portal/"
     assert api.get("/overview").status_code in (401, 422)                   # no token, no data
-    assert api.get("/accuracy", headers=login(api, "dr.khan")).json()["smartwatch"]["bp_bracelet_alert_score"] == 5
+    assert api.get("/accuracy", headers=login(api, "community1")).json()["smartwatch"]["bp_bracelet_alert_score"] == 5
