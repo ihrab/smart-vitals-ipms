@@ -6,7 +6,7 @@ and a few end-to-end tests that follow one reading the whole way.
 """
 from app import contract, main
 from edge.gateway import PhoneGateway
-from tests.test_api import HEALTHY, KEY, api, login, reading, send  # noqa: F401  (api is a fixture)
+from tests.test_api import HEALTHY, api, login, post_batch, reading, send  # noqa: F401  (api is a fixture)
 
 APP_2 = {"heart_rate": 88, "SpO2": 86.7}                 # app 2.0 renamed spo2 to SpO2
 
@@ -62,7 +62,7 @@ def test_one_bad_reading_does_not_block_the_rest_of_a_batch(api):
 
 # ---------- end to end: phone -> API -> clinician's history ----------
 def test_end_to_end_app_2_reading_reaches_the_clinicians_history(api):
-    phone = PhoneGateway(send=lambda batch: api.post("/ingest", json=batch, headers=KEY).status_code == 200,
+    phone = PhoneGateway(send=lambda batch: post_batch(api, batch),
                          batch_every=1)
     phone.receive(reading("P001", 0, msg="P001-e2e", **APP_2))
     history = api.get("/patients/P001/readings", params={"hours": 24 * 3650}, headers=login(api, "dr.khan")).json()

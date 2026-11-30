@@ -61,8 +61,8 @@ def test_events_name_charging_and_signal_gaps():
 
 def test_readings_the_phone_kept_during_no_signal_become_one_event(api):
     from edge.gateway import PhoneGateway
-    from tests.test_api import KEY
-    phone = PhoneGateway(send=lambda batch: api.post("/ingest", json=batch, headers=KEY).status_code == 200, batch_every=1)
+    from tests.test_api import post_batch
+    phone = PhoneGateway(send=lambda batch: post_batch(api, batch), batch_every=1)
     now = datetime.now(timezone.utc).replace(second=0, microsecond=0)
     for m in range(10, 0, -1):
         phone.set_online(not (7 >= m >= 5))                                 # no signal for 3 minutes

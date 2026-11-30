@@ -50,5 +50,6 @@
     "recall: Critical": 0.906,
     "precision: Critical": 0.75,
     "false Critical per 100 Normal": 0.003
-  }
+  },
+  "sha256": "b99174fd8def57579b3fe03356df61d7ad93a84be03dc1df1e0c62aaec11c068"
 }

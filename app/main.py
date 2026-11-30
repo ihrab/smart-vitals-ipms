@@ -1,7 +1,7 @@
 """Smart Vitals API (FastAPI). Run:  uvicorn app.main:app --reload   then open http://localhost:8000/docs
 
 Who can call what:
-  * phone gateways  -> POST /ingest            (device key in the X-Device-Key header)
+  * phone gateways  -> POST /ingest            (X-Device-Id + its own X-Device-Key: one patient per phone)
   * clinicians      -> everything else         (log in at POST /auth/login, then send the token)
 A clinician only ever sees their own patients: anything else is refused with HTTP 403 (R5, test T4).
 The doctor's portal (portal/) is served at /portal and uses only these endpoints, like any other client.
@@ -21,7 +21,7 @@ from pydantic import BaseModel, Field
 
 import src.settings  # noqa: F401  (reads .env)
 from app import contract, db, insights, monitor
-from app.security import check_password, new_session
+from app.security import check_password, device_key, new_session
 
 ROOT = Path(__file__).resolve().parents[1]
 GATEWAY_KEY = os.environ.get("GATEWAY_KEY", "dev-gateway-key")     # set a real one in .env
@@ -109,9 +109,12 @@ def limit_problems(values, reason):
 
 
 # ---------- who is calling ----------
-def gateway(x_device_key: str = Header(...)):
-    if not secrets.compare_digest(x_device_key, GATEWAY_KEY):
+def gateway(x_device_id: str = Header(...), x_device_key: str = Header(...)):
+    """Which patient's phone is calling. Each phone has its own key, valid only for its own patient."""
+    if not secrets.compare_digest(x_device_key, device_key(GATEWAY_KEY, x_device_id)):
+        monitor.audit(con, "refused device", patient_id=x_device_id[:20], detail="wrong device key"); con.commit()
         raise HTTPException(401, "unknown device")
+    return x_device_id
 
 
 def clinician(authorization: str = Header(...)):
@@ -139,8 +142,9 @@ def health():
     return {"status": "ok", "model": monitor.INFO["model"], "critical_threshold": monitor.CRITICAL_THRESHOLD}
 
 
-@app.post("/ingest", dependencies=[Depends(gateway)])
-def ingest(readings: List[dict] = Body(..., description="readings in the shape of `Reading` (docs/api.md)")):
+@app.post("/ingest")
+def ingest(readings: List[dict] = Body(..., description="readings in the shape of `Reading` (docs/api.md)"),
+           device=Depends(gateway)):
     """Readings from a phone gateway: one, or a batch sent after the signal came back.
     Each reading is adapted (known app changes) and then checked strictly against the contract: a reading
     that still breaks it is rejected loudly - in its result and in the audit log - never stored half-read."""
@@ -148,6 +152,8 @@ def ingest(readings: List[dict] = Body(..., description="readings in the shape o
     for raw in readings:
         reading, notes = contract.adapt(raw)
         problems = contract.schema_problems(reading)
+        if reading.get("patient_id") not in (None, device):
+            problems.append(f"this phone may only send readings for {device}")
         if problems:
             monitor.audit(con, "rejected reading", patient_id=str(raw.get("patient_id")),
                           detail=f"{raw.get('message_id')}: {'; '.join(problems)}")

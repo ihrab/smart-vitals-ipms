@@ -1,0 +1,16 @@
+# Trust scorecard: recall for Critical by group and when a sensor drops out
+
+Produced by `experiments/trust_scorecard.py` on the same unseen test patients as the model's results (Critical hours: hospital A 173, hospital B 731). Each cell is the share of Critical hours flagged. *SpO2 missing* etc. remove that sensor from every reading, like a dropout lasting the whole stay.
+
+| test set                      | decision                   |   everyone |   age under 65 |   age 65 and over |   female |   male |   SpO2 missing |   blood pressure missing |   temperature missing |   hours flagged (all sensors) |
+|:------------------------------|:---------------------------|-----------:|---------------:|------------------:|---------:|-------:|---------------:|-------------------------:|----------------------:|------------------------------:|
+| Unseen patients (hospital A)  | bedside model              |      0.948 |          0.936 |             0.962 |    0.928 |  0.967 |          0.266 |                    0.023 |                 0.659 |                        0.0068 |
+| Unseen patients (hospital A)  | bedside model + safety net |      0.948 |          0.936 |             0.962 |    0.928 |  0.967 |          0.601 |                    0.497 |                 0.676 |                        0.0079 |
+| Unseen patients (hospital A)  | watch (HR + SpO2)          |      0.688 |          0.734 |             0.633 |    0.663 |  0.711 |          0     |                    0.688 |                 0.688 |                        0.0194 |
+| Unseen patients (hospital A)  | watch + BP bracelet        |      0.844 |          0.872 |             0.81  |    0.855 |  0.833 |          0.353 |                    0.301 |                 0.844 |                        0.0245 |
+| Another hospital (hospital B) | bedside model              |      0.906 |          0.905 |             0.906 |    0.887 |  0.918 |          0.237 |                    0.082 |                 0.588 |                        0.0062 |
+| Another hospital (hospital B) | bedside model + safety net |      0.906 |          0.905 |             0.906 |    0.887 |  0.918 |          0.585 |                    0.576 |                 0.592 |                        0.0065 |
+| Another hospital (hospital B) | watch (HR + SpO2)          |      0.647 |          0.616 |             0.694 |    0.583 |  0.692 |          0     |                    0.647 |                 0.647 |                        0.0226 |
+| Another hospital (hospital B) | watch + BP bracelet        |      0.908 |          0.907 |             0.91  |    0.877 |  0.93  |          0.313 |                    0.311 |                 0.908 |                        0.0256 |
+
+**Reading it.** *Fair:* compare the group columns with *everyone*. *Safe:* compare the sensor columns with *everyone*: a big drop means that sensor carries the decision, so a dropout needs a safety net (the phone's own low-SpO2 rule, the 'No oxygen data' state on the board, and the clinician's own limits). Not tested: ethnicity and skin tone (the datasets do not record them), although optical SpO2 is known to overestimate oxygen in patients with darker skin (DHSC, 2024; Sjoding et al., 2020).

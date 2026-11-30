@@ -10,10 +10,18 @@ import pytest
 from fastapi.testclient import TestClient
 
 from app import main
+from app.security import device_key
 from app.seed import seed
 
 PASSWORD = "test-only-password"
-KEY = {"X-Device-Key": main.GATEWAY_KEY}
+def phone(pid):
+    """The headers of one patient's own phone (each phone has its own key)."""
+    return {"X-Device-Id": pid, "X-Device-Key": device_key(main.GATEWAY_KEY, pid)}
+
+
+def post_batch(api, batch):
+    """What a phone does: send its batch with its own key. Returns True if delivered."""
+    return api.post("/ingest", json=batch, headers=phone(batch[0]["patient_id"])).status_code == 200
 T0 = datetime(2026, 11, 20, 9, 0, tzinfo=timezone.utc)
 HEALTHY = dict(heart_rate=72, spo2=97, systolic_bp=122, diastolic_bp=78, temperature=36.8)
 CRITICAL = dict(heart_rate=138, spo2=86, systolic_bp=86, diastolic_bp=50, temperature=39.4)
@@ -40,9 +48,12 @@ def reading(pid, minute, msg=None, **vitals):
 
 
 def send(api, *readings):
-    r = api.post("/ingest", json=list(readings), headers=KEY)
-    assert r.status_code == 200, r.text
-    return r.json()["results"]
+    results = []
+    for r in readings:                         # each patient's readings come from that patient's own phone
+        response = api.post("/ingest", json=[r], headers=phone(r["patient_id"]))
+        assert response.status_code == 200, response.text
+        results += response.json()["results"]
+    return results
 
 
 def test_T1_readings_from_ten_patients_are_all_stored(api):
@@ -76,7 +87,7 @@ def test_T4_clinician_cannot_see_another_clinicians_patient(api):
 def test_T4_no_token_no_access(api):
     assert api.get("/patients", headers={"Authorization": "Bearer made-up"}).status_code == 401
     assert api.post("/auth/login", json={"username": "dr.khan", "password": "wrong"}).status_code == 401
-    assert api.post("/ingest", json=[], headers={"X-Device-Key": "wrong"}).status_code == 401
+    assert api.post("/ingest", json=[], headers={"X-Device-Id": "P001", "X-Device-Key": "wrong"}).status_code == 401
 
 
 def test_T5_history_is_in_measured_time_order(api):

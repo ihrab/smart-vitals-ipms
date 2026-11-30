@@ -26,6 +26,7 @@ import requests
 import src.settings  # noqa: F401  (reads .env)
 from app.seed import PATIENTS
 from edge.gateway import PhoneGateway
+from app.security import device_key
 from simulator.wearable import Patient
 from src.devices import addons_for
 
@@ -33,11 +34,13 @@ API = os.environ.get("API_URL", "http://127.0.0.1:8000")
 KEY = os.environ.get("GATEWAY_KEY", "dev-gateway-key")
 
 
-def make_sender(stats, retry_chance=0.02):
+def make_sender(stats, patient_id, retry_chance=0.02):
+    headers = {"X-Device-Id": patient_id, "X-Device-Key": device_key(KEY, patient_id)}   # this phone's own key
+
     def send(batch):
         try:
             for _ in range(2 if random.random() < retry_chance else 1):   # a lost acknowledgement: sent twice
-                r = requests.post(f"{API}/ingest", json=batch, headers={"X-Device-Key": KEY}, timeout=30)
+                r = requests.post(f"{API}/ingest", json=batch, headers=headers, timeout=30)
                 r.raise_for_status()
                 for result in r.json()["results"]:
                     stats[result.get("result")] = stats.get(result.get("result"), 0) + 1
@@ -128,7 +131,7 @@ def main():
     stats = {}
     start = this_minute() - timedelta(hours=args.hours)
     people = build_patients(start, args.hours, args.seed)
-    gateways = {p.pid: PhoneGateway(make_sender(stats), location=lambda: "51.5072,-0.1276 (approx.)") for p in people}
+    gateways = {p.pid: PhoneGateway(make_sender(stats, p.pid), location=lambda: "51.5072,-0.1276 (approx.)") for p in people}
 
     print(f"Replaying {args.hours:g} h of history for {len(people)} patients ...")
     t = time.time()

@@ -17,6 +17,7 @@
   5. Alarm-fatigue control: one alert per episode; further Critical readings in the same episode
      are added to it. A high heart rate while exercising is not an alarm on its own.
 """
+import hashlib
 import json
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -34,14 +35,26 @@ from src.news2 import score_table
 EXTRAS = ["resp_rate", "skin_temp_change", "irregular_rhythm"]     # modern kit: stored and shown, not scored
 
 ROOT = Path(__file__).resolve().parents[1]
-MODEL = joblib.load(ROOT / "models" / "smart_vitals_model.joblib")
+def load_model(path, info):
+    """Load the model only if the file is exactly the one we trained and tested (its SHA-256 fingerprint is in
+    the model card). joblib can run code hidden in a file, so it is checked BEFORE loading: a swapped or changed
+    model stops the API from starting instead of silently missing emergencies (STRIDE: tampering)."""
+    found = hashlib.sha256(Path(path).read_bytes()).hexdigest()
+    if found != info.get("sha256"):
+        raise RuntimeError(f"Model file {path} does not match its fingerprint: refusing to start "
+                           "(run scripts/fingerprint_model.py only after retraining and re-testing it)")
+    return joblib.load(path)
+
+
 INFO = json.loads((ROOT / "models" / "smart_vitals_model.json").read_text())
+MODEL = load_model(ROOT / "models" / "smart_vitals_model.joblib", INFO)
 CRITICAL_THRESHOLD = INFO["critical_threshold"]
 CRIT = list(MODEL.classes_).index("Critical")
 
 EPISODE_GAP = timedelta(minutes=30)      # 30 min with no worrying reading ends an episode; the next one is new
 ESCALATE_AFTER = timedelta(minutes=10)   # an alert nobody has acknowledged after 10 min is escalated
 REMIND_AFTER = timedelta(hours=1)        # still abnormal 1 h after it was acknowledged: one reminder alert
+SAFETY_NET_SCORE = 5                     # NEWS2 "urgent response" level, on the vitals that are still measured
 NAMES = {"heart_rate": "HR", "spo2": "SpO2", "systolic_bp": "SBP", "temperature": "Temp", "glucose": "Glucose"}
 UNITS = {"heart_rate": "bpm", "spo2": "%", "systolic_bp": "mmHg", "temperature": "°C", "glucose": "mg/dL"}
 
@@ -122,6 +135,23 @@ def kit_judgement(con, patient, values, limits, measured_at):
     score = int(pts["total"])
     flagged = score >= threshold or (pts.drop("total") == 3).any()
     return row, score, threshold, "Warning" if flagged else "Normal"
+
+
+def safety_net(features, limits):
+    """The model leans on SpO2 and blood pressure: with one missing it catches few Critical hours (2% with no blood
+    pressure, experiments/trust_scorecard.py). Then NEWS2 points of the vitals still there decide too: 5 or more
+    (NEWS2 "urgent response") raises an alert. Measured: 2% -> 50% caught with no blood pressure, 27% -> 60% with
+    no SpO2, no change when every sensor works, alarm load 0.68% -> 0.79% of hours."""
+    missing = [NAMES[v] for v in ("spo2", "systolic_bp") if pd.isna(features[v].iloc[0])]
+    if not missing:
+        return None
+    vitals = ["heart_rate", "spo2", "systolic_bp", "temperature"]
+    row = on_target(features[vitals], limits)
+    total = int(score_table(row).total.iloc[0])
+    if total < SAFETY_NET_SCORE:
+        return None
+    return (f"Safety net: {' and '.join(missing)} not measured, so the model cannot judge this reading; NEWS2 points "
+            f"of the other vital signs = {total} ({explain(row)})")
 
 
 def context(values):
@@ -228,7 +258,7 @@ def ingest(con, message):
     features = feature_row(history(con, patient["id"], measured_at), now=pd.Timestamp(measured_at))
     limits = thresholds_for(con, patient["id"])
     watch = patient["device"] in WEARABLES
-    score, threshold, scored = None, WATCH_ALERT_SCORE, None
+    score, threshold, scored, net = None, WATCH_ALERT_SCORE, None, None
     if features[["heart_rate", "spo2"]].isna().all(axis=None):
         status, p_crit = "Unknown", None                     # sensor dropout: no data, no false alert (T7)
     elif watch:
@@ -236,6 +266,9 @@ def ingest(con, message):
     else:
         status, p_crit = classify(features, limits)
         score = int(score_table(on_target(pd.DataFrame([values], dtype=float), limits)).total.iloc[0])
+        net = safety_net(features, limits)
+        if net and status == "Normal":
+            status = "Warning"
     con.execute("UPDATE readings SET status = ?, p_critical = ?, score = ? WHERE id = ?", (status, p_crit, score, reading_id))
 
     alert_id, reasons, source = None, [], None
@@ -249,6 +282,8 @@ def ingest(con, message):
                        "readings in a row. " + ("Core temperature is not measured" if bracelet else
                                                 "Blood pressure and temperature are not measured") + ": please confirm")
         source = "watch score"
+    if not watch and status != "Critical" and net:
+        reasons.append(net); source = source or "safety net"
     found = breaches(features, limits)
     if found:
         reasons += found; source = source or "clinician threshold"

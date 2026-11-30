@@ -6,7 +6,7 @@ It is checked in code by `app/contract.py` and tested by `tests/test_contract.py
 
 ## Phone → API: `POST /ingest`
 
-Header `X-Device-Key` (the gateway key). Body: a list of readings: one, or a batch sent after the signal came back.
+Headers `X-Device-Id` (the patient whose phone this is) and `X-Device-Key` (that phone's own key, ADR 11): a phone may only send its own patient's readings. Body: a list of readings: one, or a batch sent after the signal came back.
 
 | Field | Type | Required | Meaning |
 |---|---|---|---|

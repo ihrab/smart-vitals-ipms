@@ -1,7 +1,7 @@
 """Passwords and log-in sessions (R5).
 
-Passwords are stored only as salted PBKDF2-SHA256 hashes (Python's standard library, 200,000
-rounds), so a stolen database does not reveal them. A log-in returns a random token that
+Passwords are stored only as salted PBKDF2-SHA256 hashes (Python's standard library, 600,000
+rounds: OWASP's minimum for PBKDF2-HMAC-SHA256), so a stolen database does not reveal them. A log-in returns a random token that
 expires after 8 hours (one clinical shift).
 """
 import hashlib
@@ -9,7 +9,7 @@ import hmac
 import secrets
 from datetime import datetime, timedelta, timezone
 
-ROUNDS = 200_000
+ROUNDS = 600_000          # older hashes keep their own round count (it is stored in the hash)
 SESSION_HOURS = 8
 
 
@@ -29,3 +29,9 @@ def new_session():
     token = secrets.token_urlsafe(32)
     expires = datetime.now(timezone.utc) + timedelta(hours=SESSION_HOURS)
     return token, expires.isoformat()
+
+
+def device_key(master, patient_id):
+    """The key of ONE patient's phone (or ward gateway), derived from the provisioning secret. A phone's key is
+    valid only for its own patient: a lost or copied phone cannot send readings for anyone else (least privilege)."""
+    return hmac.new(master.encode(), f"smart-vitals device {patient_id}".encode(), hashlib.sha256).hexdigest()

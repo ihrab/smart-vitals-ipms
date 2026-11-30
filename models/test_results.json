@@ -387,5 +387,111 @@
         "hours flagged": 0.0341
       }
     ]
-  }
+  },
+  "trust": [
+    {
+      "test set": "Unseen patients (hospital A)",
+      "decision": "bedside model",
+      "everyone": 0.948,
+      "age under 65": 0.936,
+      "age 65 and over": 0.962,
+      "female": 0.928,
+      "male": 0.967,
+      "SpO2 missing": 0.266,
+      "blood pressure missing": 0.023,
+      "temperature missing": 0.659,
+      "hours flagged (all sensors)": 0.0068
+    },
+    {
+      "test set": "Unseen patients (hospital A)",
+      "decision": "bedside model + safety net",
+      "everyone": 0.948,
+      "age under 65": 0.936,
+      "age 65 and over": 0.962,
+      "female": 0.928,
+      "male": 0.967,
+      "SpO2 missing": 0.601,
+      "blood pressure missing": 0.497,
+      "temperature missing": 0.676,
+      "hours flagged (all sensors)": 0.0079
+    },
+    {
+      "test set": "Unseen patients (hospital A)",
+      "decision": "watch (HR + SpO2)",
+      "everyone": 0.688,
+      "age under 65": 0.734,
+      "age 65 and over": 0.633,
+      "female": 0.663,
+      "male": 0.711,
+      "SpO2 missing": 0.0,
+      "blood pressure missing": 0.688,
+      "temperature missing": 0.688,
+      "hours flagged (all sensors)": 0.0194
+    },
+    {
+      "test set": "Unseen patients (hospital A)",
+      "decision": "watch + BP bracelet",
+      "everyone": 0.844,
+      "age under 65": 0.872,
+      "age 65 and over": 0.81,
+      "female": 0.855,
+      "male": 0.833,
+      "SpO2 missing": 0.353,
+      "blood pressure missing": 0.301,
+      "temperature missing": 0.844,
+      "hours flagged (all sensors)": 0.0245
+    },
+    {
+      "test set": "Another hospital (hospital B)",
+      "decision": "bedside model",
+      "everyone": 0.906,
+      "age under 65": 0.905,
+      "age 65 and over": 0.906,
+      "female": 0.887,
+      "male": 0.918,
+      "SpO2 missing": 0.237,
+      "blood pressure missing": 0.082,
+      "temperature missing": 0.588,
+      "hours flagged (all sensors)": 0.0062
+    },
+    {
+      "test set": "Another hospital (hospital B)",
+      "decision": "bedside model + safety net",
+      "everyone": 0.906,
+      "age under 65": 0.905,
+      "age 65 and over": 0.906,
+      "female": 0.887,
+      "male": 0.918,
+      "SpO2 missing": 0.585,
+      "blood pressure missing": 0.576,
+      "temperature missing": 0.592,
+      "hours flagged (all sensors)": 0.0065
+    },
+    {
+      "test set": "Another hospital (hospital B)",
+      "decision": "watch (HR + SpO2)",
+      "everyone": 0.647,
+      "age under 65": 0.616,
+      "age 65 and over": 0.694,
+      "female": 0.583,
+      "male": 0.692,
+      "SpO2 missing": 0.0,
+      "blood pressure missing": 0.647,
+      "temperature missing": 0.647,
+      "hours flagged (all sensors)": 0.0226
+    },
+    {
+      "test set": "Another hospital (hospital B)",
+      "decision": "watch + BP bracelet",
+      "everyone": 0.908,
+      "age under 65": 0.907,
+      "age 65 and over": 0.91,
+      "female": 0.877,
+      "male": 0.93,
+      "SpO2 missing": 0.313,
+      "blood pressure missing": 0.311,
+      "temperature missing": 0.908,
+      "hours flagged (all sensors)": 0.0256
+    }
+  ]
 }

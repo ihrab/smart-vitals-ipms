@@ -9,14 +9,14 @@ from datetime import datetime, timedelta, timezone
 
 from edge.gateway import PhoneGateway
 from simulator.run import build_patients, history, schedule_demo
-from tests.test_api import KEY, api, login  # noqa: F401  (api is a fixture)
+from tests.test_api import api, login, post_batch  # noqa: F401  (api is a fixture)
 from app import main
 
 START = datetime(2026, 11, 20, 9, 0, tzinfo=timezone.utc)
 
 
 def replay(api, people, minutes):
-    gateways = {p.pid: PhoneGateway(lambda b: api.post("/ingest", json=b, headers=KEY).status_code == 200)
+    gateways = {p.pid: PhoneGateway(lambda b: post_batch(api, b))
                 for p in people}
     history(people, gateways, START, minutes)
 
