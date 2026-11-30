@@ -43,27 +43,27 @@ ax.add_patch(FancyBboxPatch((56, 22), 64, 49, boxstyle="round,pad=0.3,rounding_s
                             fc="none", ec=CLOUD, lw=1.2, ls="--"))
 
 box(1.5, 38, 21.5, 31, "Wearable kit\n(simulated)",
-    ["Smartwatch: HR, SpO2,", "skin temp, movement", "– every minute", "",
-     "CGM patch: glucose", "(diabetic) – every 5 min", "", "BP cuff: 2–4× a day"], DEV, "#fff8e1")
+    ["Watch/band: HR (1 min),", "SpO2 (10–30 min), breathing,", "skin temp, rhythm", "",
+     "BP bracelet (high BP,", "heart failure): ~4× a day", "", "Glucose sensor (diabetes):", "every 5 min"], DEV, "#fff8e1")
 
 box(27.5, 34, 23.5, 35, "Phone app gateway",
     ["• range check, de-duplicate", "• buffer when no signal", "• urgent SpO2 rule →",
-     "  alarm even offline", "• activity context", "  (exercise ≠ alarm)", "• GPS added only to", "  Critical alerts"],
+     "  alarm even offline", "• batch 5, urgent at once", "• own device key", "  (own patient only)", "• location only if urgent"],
     EDGE, "#e3f2fd")
 
 box(59, 40, 25, 29, "API service\n(FastAPI)",
-    ["receive → clean →", "classify (ML model)", "→ store → alert", "",
-     "• login + access check", "• one alert per episode", "• explain each alert"], CLOUD, "#e8f5e9")
+    ["contract check → store →", "model (ward) or kit score", "+ safety net → alert", "",
+     "• login + own patients only", "• one alert per episode", "• explain each alert"], CLOUD, "#e8f5e9")
 
-box(92, 40, 25, 29, "Clinician dashboard\n(Streamlit)",
-    ["• log in", "• only my patients", "• vital-sign trends", "• alerts + acknowledge",
-     "• per-patient thresholds"], CLOUD, "#e8f5e9")
+box(92, 40, 25, 29, "Doctor's portal\n(nginx container)",
+    ["• triage board", "• patient timeline", "• alerts + acknowledge", "• own limits (with reason)",
+     "• accuracy, audit log", "• no database access"], CLOUD, "#e8f5e9")
 
 box(59, 24, 25, 12.5, "Database (SQLite)",
     ["patients · clinicians · readings", "alerts · thresholds · audit log"], CLOUD, "#e8f5e9")
 
 box(92, 24, 25, 12.5, "Trained model",
-    ["loaded by the API", "(chosen after comparing models)"], CLOUD, "#e8f5e9")
+    ["SHA-256 checked before", "loading (tamper-proof)"], CLOUD, "#e8f5e9")
 
 box(124.5, 40, 14, 25, "Clinician", ["sees and acts", "on alerts", "", "decides,", "not the model"],
     USER, "#f3e5f5")
