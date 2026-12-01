@@ -1,23 +1,28 @@
-/* Smart Vitals doctor's portal, "Lucid" theme: clear and luminous on a deep navy night, frosted-glass panels, soft
-   cyan and violet light. The patient who needs you stands out, everyone else is quiet.
+/* Smart Vitals doctor's portal, "Lucid" theme in the MedLink palette: Rich Navy Blue #010332, Black Rock #100328,
+   Jacaranda #29011C, Chocolate Brown #43000D, Sensational Maroon #530005. Frosted-glass panels on a deep gradient;
+   light rose and lavender tints for lines and highlights, so text stays readable. Status colours (coral, amber,
+   teal) are kept for meaning. The patient who needs you stands out, everyone else is quiet.
    Colours always come with a word (Alert, Keep an eye...), never colour alone. */
 :root {
-  --bg: #070b18; --card: rgba(255, 255, 255, .045); --card-2: rgba(255, 255, 255, .03);
+  --navy: #010332; --rock: #100328; --jacaranda: #29011c; --chocolate: #43000d; --maroon: #530005;
+  --rose: #f4b6c4; --lavender: #d9c8f5;
+  --bg: #010332; --card: rgba(16, 3, 40, .55); --card-2: rgba(41, 1, 28, .45);
   --line: rgba(255, 255, 255, .08); --line-2: rgba(255, 255, 255, .14);
   --ink: #f4f7ff; --muted: #aab4cc; --faint: #7f8aa6;
-  --teal: #3ee6c1; --amber: #ffb547; --coral: #ff7a66; --violet: #b39dff; --blue: #7dd3fc; --cyan: #67e8f9; --grey: #7f8aa6;
+  --teal: #3ee6c1; --amber: #ffb547; --coral: #ff7a66; --violet: #d9c8f5; --blue: #d9c8f5; --cyan: #f4b6c4; --grey: #8b86a6;
   --act-bg: rgba(255, 122, 102, .06); --act-card: rgba(255, 122, 102, .08); --act-line: rgba(255, 122, 102, .35);
   --eye-bg: rgba(255, 181, 71, .05); --eye-card: rgba(255, 181, 71, .06);
-  --ok-bg: rgba(62, 230, 193, .04); --ok-card: rgba(255, 255, 255, .045);
+  --ok-bg: rgba(62, 230, 193, .04); --ok-card: rgba(16, 3, 40, .55);
   --glass: blur(16px) saturate(140%);
   --lift: inset 0 1px 0 rgba(255, 255, 255, .06), 0 10px 30px rgba(0, 0, 0, .28);
   --radius: 18px;
 }
 * { box-sizing: border-box; }
 html, body { margin: 0; background: var(--bg); color: var(--ink); }
-body { background: radial-gradient(1100px 620px at 8% -12%, rgba(103, 232, 249, .11), transparent 60%),
-                   radial-gradient(900px 560px at 105% -5%, rgba(179, 157, 255, .13), transparent 62%),
-                   radial-gradient(800px 600px at 50% 120%, rgba(62, 230, 193, .06), transparent 60%), var(--bg);
+body { background: radial-gradient(1000px 620px at 100% 0%, rgba(83, 0, 5, .55), transparent 65%),
+                   radial-gradient(900px 600px at 0% 100%, rgba(67, 0, 13, .5), transparent 65%),
+                   radial-gradient(800px 500px at 50% 50%, rgba(41, 1, 28, .45), transparent 70%),
+                   linear-gradient(160deg, #010332 0%, #100328 45%, #29011c 100%);
        background-attachment: fixed; min-height: 100vh; }
 body { font-family: Manrope, "Segoe UI", system-ui, sans-serif; font-size: 14px; line-height: 1.5;
        font-variant-numeric: tabular-nums; -webkit-font-smoothing: antialiased; }
@@ -33,9 +38,9 @@ button, input, select, textarea { font: inherit; color: inherit; }
        cursor: pointer; font-weight: 500; white-space: nowrap; display: inline-flex; align-items: center;
        justify-content: center; text-decoration: none; color: var(--ink); }
 .btn:hover { border-color: rgba(255, 255, 255, .28); background: rgba(255, 255, 255, .06); }
-.btn.primary { background: linear-gradient(135deg, #a5f3fc, #c4b5fd); color: #0a0f1e; border: none; font-weight: 700;
-               box-shadow: 0 6px 20px rgba(103, 232, 249, .18); }
-.btn.primary:hover { background: linear-gradient(135deg, #cffafe, #ddd6fe); }
+.btn.primary { background: linear-gradient(135deg, #8a0a14, #530005 45%, #29011c); color: #ffffff; border: 1px solid rgba(244, 182, 196, .35);
+               font-weight: 700; box-shadow: 0 6px 22px rgba(83, 0, 5, .55); }
+.btn.primary:hover { background: linear-gradient(135deg, #a0121e, #6a0008 45%, #3a0228); }
 .btn.ghost { height: 34px; padding: 0 14px; }
 .btn.wide { width: 100%; height: 44px; }
 .btn:disabled { opacity: .5; cursor: default; }
@@ -43,7 +48,7 @@ button, input, select, textarea { font: inherit; color: inherit; }
        backdrop-filter: var(--glass); }
 .seg button { border: none; background: transparent; height: 30px; padding: 0 12px; border-radius: 9px; color: var(--muted);
               cursor: pointer; }
-.seg button[aria-pressed="true"] { background: rgba(103, 232, 249, .14); color: var(--cyan); font-weight: 600; }
+.seg button[aria-pressed="true"] { background: rgba(83, 0, 5, .65); color: var(--rose); font-weight: 600; }
 
 /* ---------- log in ---------- */
 .login { min-height: 100vh; display: grid; place-items: center; padding: 24px; }
@@ -56,7 +61,7 @@ button, input, select, textarea { font: inherit; color: inherit; }
 
 /* ---------- header ---------- */
 .top { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 28px; padding: 16px 32px; border-bottom: 1px solid var(--line);
-       position: sticky; top: 0; background: rgba(7, 11, 24, .62); backdrop-filter: var(--glass); z-index: 5; }
+       position: sticky; top: 0; background: rgba(1, 3, 50, .6); backdrop-filter: var(--glass); z-index: 5; }
 .brand { font-size: 16px; font-weight: 700; letter-spacing: 3px; text-decoration: none; }
 nav { display: flex; gap: 22px; }
 nav a { text-decoration: none; color: var(--muted); padding: 4px 0; border-bottom: 2px solid transparent; }
@@ -67,6 +72,7 @@ nav a[aria-current="page"] { color: var(--ink); border-bottom-color: var(--cyan)
 .live { display: inline-flex; align-items: center; gap: 8px; color: var(--muted); font-size: 13px; }
 .live .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--grey); }
 .live.on .dot { background: var(--teal); animation: pulse 2.4s infinite; }
+.login-card .btn.primary, .card-actions .btn.primary { letter-spacing: .2px; }
 @keyframes pulse { 0% { box-shadow: 0 0 0 0 rgba(62,230,193,.45); } 70% { box-shadow: 0 0 0 8px rgba(62,230,193,0); } 100% { box-shadow: 0 0 0 0 rgba(62,230,193,0); } }
 .offline { background: #2a1f12; color: #ffd9a8; padding: 8px 32px; font-size: 13px; }
 main { max-width: 1360px; margin: 0 auto; padding: 24px 32px 56px; }
@@ -87,7 +93,7 @@ main:focus { outline: none; }
 .col.act .card { background: var(--act-card); border-color: var(--act-line); }
 .col.eye .card { background: var(--eye-card); }
 .col.ok .card { background: var(--ok-card); padding: 14px 16px; }
-a.card:hover { border-color: rgba(103, 232, 249, .35); transform: translateY(-1px); }
+a.card:hover { border-color: rgba(244, 182, 196, .4); transform: translateY(-1px); }
 .card-top { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; }
 .card-name { font-size: 19px; font-weight: 500; }
 .col.ok .card-name { font-size: 16px; }
@@ -142,7 +148,7 @@ a.card:hover { border-color: rgba(103, 232, 249, .35); transform: translateY(-1p
 .tl-plot { position: relative; }
 .cross { position: absolute; top: 0; bottom: 0; width: 1px; background: rgba(242,244,248,.35); pointer-events: none; }
 .cross-time { position: absolute; top: -20px; transform: translateX(-50%); font-size: 11px; color: var(--ink);
-              background: rgba(15, 23, 42, .9); border: 1px solid rgba(103, 232, 249, .3); padding: 1px 6px; border-radius: 6px; white-space: nowrap; }
+              background: rgba(16, 3, 40, .95); border: 1px solid rgba(244, 182, 196, .35); padding: 1px 6px; border-radius: 6px; white-space: nowrap; }
 .legend { display: flex; flex-wrap: wrap; gap: 14px; font-size: 12px; color: var(--faint); margin-top: 10px; }
 .legend i { display: inline-block; width: 18px; height: 0; border-top: 2px solid; vertical-align: middle; margin-right: 6px; }
 .legend i.band { height: 10px; border: none; background: rgba(62,230,193,.12); }
@@ -167,6 +173,9 @@ a.card:hover { border-color: rgba(103, 232, 249, .35); transform: translateY(-1p
 .limits-form { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px 12px; margin-top: 8px; }
 .limits-form label { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--muted); }
 .limits-form input { height: 36px; border-radius: 10px; border: 1px solid var(--line-2); background: rgba(0, 0, 0, .25); padding: 0 10px; }
+#log-filter { height: 32px; margin-left: 6px; border-radius: 10px; border: 1px solid var(--line-2); background: var(--rock);
+              color: var(--ink); padding: 0 8px; color-scheme: dark; }
+#log-filter option { background: var(--rock); color: var(--ink); }
 .limits-form .reason { grid-column: 1 / -1; }
 .limits-form .row { grid-column: 1 / -1; display: flex; gap: 10px; align-items: center; }
 
@@ -183,8 +192,8 @@ a.card:hover { border-color: rgba(103, 232, 249, .35); transform: translateY(-1p
 .matrix { display: grid; grid-template-columns: 90px repeat(var(--cols, 3), minmax(0, 1fr)); gap: 4px; font-size: 13px; margin-top: 10px; }
 .matrix div { padding: 10px 8px; border-radius: 8px; text-align: center; }
 .matrix .h { color: var(--faint); background: none; font-size: 12px; }
-.matrix .c0 { background: rgba(255, 255, 255, .04); } .matrix .c1 { background: rgba(103, 232, 249, .12); }
-.matrix .c2 { background: rgba(103, 232, 249, .3); } .matrix .c3 { background: #67e8f9; color: #0a0f1e; font-weight: 700; }
+.matrix .c0 { background: rgba(255, 255, 255, .04); } .matrix .c1 { background: rgba(83, 0, 5, .55); }
+.matrix .c2 { background: rgba(138, 10, 20, .75); } .matrix .c3 { background: #f4b6c4; color: #29011c; font-weight: 700; }
 table.t { width: 100%; border-collapse: collapse; font-size: 13px; }
 table.t th { text-align: left; color: var(--faint); font-weight: 600; font-size: 12px; padding: 8px 10px; border-bottom: 1px solid var(--line); }
 table.t td { padding: 8px 10px; border-bottom: 1px solid rgba(255, 255, 255, .05); vertical-align: top; }
@@ -199,5 +208,7 @@ table.t td { padding: 8px 10px; border-bottom: 1px solid rgba(255, 255, 255, .05
   .tl-grid { grid-template-columns: 110px minmax(0, 1fr); }
   .limits-form { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   main, .top { padding-left: 16px; padding-right: 16px; }
+  #who { display: none; }
 }
+@media (max-width: 1200px) { .top { column-gap: 20px; } nav { gap: 18px; } }
 @media (prefers-reduced-motion: reduce) { .live.on .dot, .skeleton { animation: none; } }
