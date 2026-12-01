@@ -19,7 +19,7 @@
 | Edge: phone gateway (checks, buffer, urgent alarm, batching) | patient's phone | `edge/gateway.py` |
 | Cloud: REST API, model, alerts, access control | container `api` | `app/` |
 | Storage: readings, alerts, thresholds, audit | SQLite volume | `app/db.py` |
-| Doctor's portal (triage board, patient timeline, alerts, accuracy, audit) | container `portal` (nginx) | `portal/`, `app/insights.py` |
+| Doctor's portal (patient workspace, emergency alert, patients, alerts, accuracy, audit) | container `portal` (nginx) | `portal/`, `app/insights.py` |
 | Model training (offline) | notebooks | `notebooks/`, `src/` |
 
 Key decisions are recorded as ADRs: [model](docs/adr/0001-first-model.md) · [edge/cloud split](docs/adr/0002-edge-cloud-split.md) · [API, storage, containers](docs/adr/0003-api-storage-containers.md) · [alerting and alarm fatigue](docs/adr/0004-alerting-and-alarm-fatigue.md) · [training data](docs/adr/0005-training-data.md) · [smartwatch patients](docs/adr/0006-smartwatch-patients.md) · [seams and limits](docs/adr/0007-seams-limits-and-dashboard.md) · [dashboard design](docs/adr/0008-dashboard-design-and-patient-view.md) · [modern wearable kit](docs/adr/0009-modern-wearable-kit.md) · [doctor's portal](docs/adr/0010-doctors-portal.md) · [security, trust and the safety net](docs/adr/0011-security-trust-and-safety-net.md). Also: [threat model](docs/threat-model.md) · [DPIA](docs/dpia.md) · [model card](docs/model-card.md) · [trust scorecard](docs/results/trust_scorecard.md) · [carbon per patient-day](docs/results/carbon.md).

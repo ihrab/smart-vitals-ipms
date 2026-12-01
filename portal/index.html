@@ -6,40 +6,72 @@
 <title>Smart Vitals · Doctor's portal</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Manrope:wght@300;400;500;600;700&amp;display=swap">
-<link rel="stylesheet" href="app.css?v=20261201">
-<script src="app.js?v=20261201" defer></script>
+<link rel="stylesheet" href="app.css?v=20261202">
+<script src="app.js?v=20261202" defer></script>
 </head>
 <body>
+<div class="ambient" aria-hidden="true"></div>
+
 <div id="login" class="login" hidden>
-  <form id="login-form" class="login-card" autocomplete="on">
-    <div class="brand">SMART VITALS</div>
-    <p class="muted">Remote patient monitoring · MedLink Community Health Trust</p>
+  <form id="login-form" class="login-card glass" autocomplete="on">
+    <div class="brand-row"><span class="logo" data-icon="pulse"></span>
+      <div><div class="brand">SMART VITALS</div><div class="brand-sub">Intelligent Patient Monitoring System</div></div></div>
+    <p class="muted small">MedLink Community Health Trust · clinicians only</p>
     <label for="username">Username</label>
     <input id="username" name="username" autocomplete="username" required placeholder="community1">
     <label for="password">Password</label>
     <input id="password" name="password" type="password" autocomplete="current-password" required>
     <p id="login-error" class="error" role="alert" hidden></p>
     <button class="btn primary wide" type="submit">Log in</button>
-    <p class="faint small">Prototype for CMS22301. Simulated patients only, no names: not a medical device.</p>
+    <p class="faint small">University prototype (CMS22301). Simulated patients only, no names. Not a medical device.</p>
   </form>
 </div>
 
 <div id="app" hidden>
   <header class="top">
-    <a class="brand" href="#/">SMART VITALS</a>
-    <nav aria-label="Main">
-      <a href="#/" data-nav="board">Patients</a>
-      <a href="#/alerts" data-nav="alerts">Alerts <span id="alert-count" class="count" hidden></span></a>
-      <a href="#/accuracy" data-nav="accuracy">Accuracy</a>
-      <a href="#/log" data-nav="log">Activity log</a>
+    <a class="brand-row" href="#/" aria-label="Smart Vitals, overview"><span class="logo" data-icon="pulse"></span>
+      <span><span class="brand">SMART VITALS</span><span class="brand-sub">Intelligent Patient Monitoring System</span></span></a>
+    <nav class="tabs" aria-label="Main">
+      <a href="#/" data-nav="overview"><span data-icon="overview"></span><span class="tab-label">Overview</span></a>
+      <a href="#/patients" data-nav="patients"><span data-icon="patients"></span><span class="tab-label">Patients</span></a>
+      <a href="#/alerts" data-nav="alerts"><span data-icon="bell"></span><span class="tab-label">Alerts</span></a>
+      <a href="#/accuracy" data-nav="accuracy"><span data-icon="target"></span><span class="tab-label">Accuracy</span></a>
+      <a href="#/log" data-nav="log"><span data-icon="log"></span><span class="tab-label">Activity log</span></a>
     </nav>
-    <div class="spacer"></div>
-    <span id="live" class="live" aria-live="polite"><span class="dot"></span><span id="live-text">Connecting…</span></span>
-    <span id="who" class="muted"></span>
-    <button id="logout" class="btn ghost" type="button">Log out</button>
+    <div class="top-right">
+      <span id="live" class="live" aria-live="polite"><span class="dot"></span><span id="live-text">Connecting…</span></span>
+      <a id="bell" class="bell" href="#/alerts" aria-label="Open alerts"><span data-icon="bell"></span><span id="alert-count" class="count" hidden></span></a>
+      <span id="who" class="who"></span>
+      <button id="logout" class="icon-btn" type="button" aria-label="Log out"><span data-icon="logout"></span><span class="tab-label">Log out</span></button>
+    </div>
   </header>
   <div id="offline" class="offline" role="status" hidden>Connection to the server lost. Showing the last data received; retrying…</div>
   <main id="view" tabindex="-1"></main>
+</div>
+
+<div id="limits-modal" class="modal-wrap" hidden>
+  <div class="modal-backdrop" data-close-limits></div>
+  <form id="limits-form" class="modal glass" role="dialog" aria-modal="true" aria-labelledby="limits-title" novalidate>
+    <div class="modal-head"><h2 id="limits-title">Change alert limits</h2>
+      <button class="icon-btn" type="button" data-close-limits aria-label="Close"><span data-icon="x"></span></button></div>
+    <p class="muted small" id="limits-who"></p>
+    <div class="limits-grid" id="limits-fields"></div>
+    <label class="reason" for="limits-reason">Reason for the change <span class="faint">(required, saved in the activity log)</span></label>
+    <input id="limits-reason" name="reason" placeholder="COPD: prescribed oxygen target 88 to 92%">
+    <p id="limits-msg" class="small" role="status"></p>
+    <div class="modal-actions"><button class="btn" type="button" data-close-limits>Cancel</button>
+      <button class="btn primary" type="submit">Save limits</button></div>
+  </form>
+</div>
+
+<div id="emergency" class="em-wrap" hidden>
+  <div class="em-backdrop"></div>
+  <section class="em-card" role="alertdialog" aria-modal="true" aria-labelledby="em-title" aria-describedby="em-reason">
+    <div class="em-icon" data-icon="alert"></div>
+    <div id="em-body"></div>
+    <p id="em-sound" class="em-sound" hidden><span data-icon="mute"></span> The browser blocked the alert sound. Click anywhere on this message to turn it on.</p>
+    <button id="em-ack" class="btn primary em-ack" type="button">Acknowledge alert</button>
+  </section>
 </div>
 </body>
 </html>

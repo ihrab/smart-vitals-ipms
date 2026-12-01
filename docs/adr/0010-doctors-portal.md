@@ -47,3 +47,37 @@ tidy page would have hidden (ADR 9, `tests/test_feed.py`). The client chose the 
 - Polling, not push: up to 5-10 s from reading to screen, well inside the 10-minute escalation (ADR 7).
 - No framework means more hand-written code to maintain, but nothing to install, update or audit for the front end.
 - The patient-facing view built earlier was removed: the client does not need a patient portal.
+
+## Update, 1 December 2026: patient-first redesign and the emergency alert
+**Context.** In review the client found the triage board put alerts first and the patient second, and asked for a
+calmer, more minimal, patient-first portal with a stronger alarm. The client wrote a redesign brief, which was
+checked against the system before building: every action in
+it already existed, and nothing was added that the server does not support.
+
+**Decision.**
+- **Overview** replaces the triage board as the main screen: one patient's workspace (about 70% of the width) with a
+  status panel, vital cards, one history chart and folded detail panels, and a compact patient picker beside it.
+  Tabs: Overview, Patients, Alerts, Accuracy, Activity log. Style: "Liquid Glass" in the MedLink palette.
+- **One main button per screen.** The status panel carries Acknowledge only when there is an open alert; Change
+  limits is always the quieter second action.
+- **Centre-screen emergency overlay** for a new Act now alert, on every tab, with a red background and a repeating
+  three-pulse tone made with the Web Audio API (no sound file, no outside service). It shows the patient, the
+  reason, the vitals at the alert, their limit, when it started, the readings in the episode and the escalation
+  countdown. Only Acknowledge closes it (no dismiss), the rest of the page is made inert while it is open, and focus
+  stays on the button. Several open alerts are queued, escalated ones first.
+- **No duplicate alarms:** the overlay follows the server's alert ID. An episode is one alert (ADR 4), so a refresh
+  never raises it again; a new episode, or the one reminder an hour after acknowledgement, is a new ID and a new alarm.
+- **Browser sound rules:** browsers block sound until the user has clicked or typed. The log-in click allows it; after
+  a page reload the overlay asks for one click on its message.
+- Icons are drawn by the portal itself, not loaded from an icon library, so the security policy stays unchanged.
+
+**Evidence.** Reviewed in the browser on 1 Dec 2026 in a private copy with the scripted emergency: the overlay
+opened on the Accuracy tab when Patient C's alert arrived (SpO2 82 below limit 88), the countdown ran, the tone
+played, Acknowledge closed it and opened Patient C (now Keep an eye), the alert moved to Acknowledged, an impossible
+limit (oxygen below 150%) was refused with a plain message, and the phone layout had no sideways scrolling.
+
+**Consequences.**
+- A modal that cannot be dismissed risks "acknowledge to silence it". Mitigations: acknowledging is recorded in the
+  activity log with who and when, the overlay shows the key values so the decision is informed, the patient opens
+  straight after, and the reminder an hour later still applies.
+- The tone depends on the browser and the device volume; it supports, never replaces, the escalation on the server.
