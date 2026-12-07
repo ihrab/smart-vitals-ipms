@@ -52,7 +52,7 @@ Comparison of four models, the threshold trade-off, fairness and the sepsis chec
 cp .env.example .env          # then choose your own SEED_PASSWORD and GATEWAY_KEY
 docker compose up --build
 ```
-Doctor's portal: http://localhost:8080 · API and interactive docs: http://localhost:8000/docs (log in as `community1`, `community2` or `ward1` with your `SEED_PASSWORD`). Patients have no names: they are shown as Patient A to Patient M with their IDs. For the presentation demo: log in and turn on the **Demo** switch in the portal's top bar. Two of your patients then deteriorate two minutes apart (Patient C first); their readings take the normal path, and each alert pops up about 2 minutes after its patient starts to deteriorate. Switch it off and they recover. The switch exists only because `docker-compose.yml` sets `DEMO_CONTROLS: "1"`; remove that line for a system without it.
+Doctor's portal: http://localhost:8080 · API and interactive docs: http://localhost:8000/docs (log in as `community1`, `community2` or `ward1` with your `SEED_PASSWORD`). Patients have no names: they are shown as Patient A to Patient M with their IDs. For the presentation demo: log in and turn on **Demo mode** in the portal's menu on the left (move the pointer to the left edge to open it). Two of your patients then deteriorate two minutes apart (Patient C first); their readings take the normal path, and each alert pops up about 2 minutes after its patient starts to deteriorate. Switch it off and they recover. The switch exists only because `docker-compose.yml` sets `DEMO_CONTROLS: "1"`; remove that line for a system without it.
 
 **Option B: on your own computer (Python 3.12)**
 ```bash

@@ -123,3 +123,34 @@ pointer (found in testing: a click could land on a button that had just been rep
 **Evidence.** In the browser on 7 Dec 2026 with the demo switch: Patient C's pop-up at 19:46, "View patient first"
 opened Patient C with the red bar, Patient A's alert still popped up at 19:47, A acknowledged from the pop-up and
 C from the bar after 20 seconds of refreshes; no open alerts left, both patients Keep an eye.
+
+## Update, 8 December 2026: a new look, a side menu and a simpler Overview
+**Context.** Reviewing the portal screen by screen, the client found it too busy and too similar to other student
+projects: a top bar full of buttons, a common logo, large panels, a history chart that needed a legend to read, and
+detail boxes nobody used. Each change was shown as a clickable mock-up first and approved before it was built.
+
+**Decision.**
+- **Menu on the left:** a slim bar of icons that slides open when the pointer (or keyboard focus) reaches it, holding
+  Overview, Patients, Alerts (with the open-alert count), Demo mode, Log out and who is logged in. Nothing at the top.
+  On a phone it becomes a bar along the bottom.
+- **Look:** black background with a faint dot grid and a soft dark-orange glow at two edges; dark orange is the one
+  brand colour (selected menu item, selected patient, main button, history line, logo). Status colours are kept apart
+  from it: Act now red, Keep an eye yellow, Stable green, No signal grey. Every text colour passes WCAG AA contrast.
+  Fonts: Geist for text and numbers, Instrument Serif for names and titles.
+- **Logo:** the pulse icon's heartbeat drawn in pixels on a dark orange tile, with a light running along it.
+- **Overview:** a smaller name with only the ID and condition; the live-connection block and the monitoring-kit panel
+  are gone; the status is one slim strip; the vital cards are compact, with a two-hour trend line, the usual value
+  and a Low/High flag only when abnormal; they rise in and their numbers count up when a patient opens.
+- **History:** "Monitoring history" and "Patient history" are folded sections, closed until clicked. The chart shows
+  one measurement at a time, with the personal limit, the usual value and each alert named on the chart, so there is
+  no legend; hovering reads a value. "Why this status" and "Personal limits" were removed from the screen at the
+  client's request (the score is still worked out and logged on the server; limits are still set with Change limits).
+- Motion respects the reduced-motion setting, and the security policy is unchanged: no inline styles or scripts
+  (positions and animation delays are set from the script).
+
+**Evidence.** In the browser on 8 Dec 2026 (private copy, port 8081): log-in page, Overview for Patient A (status
+strip, five cards, Monitoring history with two alerts marked and "98% · 12:30" on hover, Patient history), the menu
+opening on hover, Patients and Alerts pages, and Demo mode switched on from the menu with its notice. Patient C's
+alert popped up at 22:49 (SpO2 86 below limit 88); View patient first gave the red bar at the top, Acknowledge moved C
+to Keep an eye; Patient A's alert followed at 22:53 and was acknowledged; Demo mode was switched off. At phone width
+(375 px) the menu sat along the bottom with no sideways scrolling. All 95 automated tests pass.

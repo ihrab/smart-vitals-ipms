@@ -18,8 +18,8 @@ const POLL = 5000, STORY_EVERY = 10000, LOG_EVERY = 15000, ESCALATE_MS = 10 * 60
 const VIEWS = {};
 const S = { token: sessionStorage.getItem("sv-token"), name: sessionStorage.getItem("sv-name"),
             route: null, timer: null, gen: 0, painted: {}, ov: null, selected: null, story: null, storyKey: null, storyAt: 0,
-            hours: 24, showAll: false, alertsFilter: "open", logFilter: "", accuracySet: null, logAt: 0, accuracy: null,
-            emId: null, hoverAt: null, detailTab: "events", minimised: new Set() };
+            hours: 24, metric: null, alertsFilter: "open", logFilter: "", accuracySet: null, logAt: 0, accuracy: null,
+            emId: null, hoverAt: null, folds: { history: false, events: false }, entered: null, minimised: new Set() };
 
 // ---------- small helpers ----------
 const $ = (sel, root = document) => root.querySelector(sel);
@@ -75,9 +75,29 @@ const ICONS = {
   x: '<path d="M6 6l12 12M18 6 6 18"/>',
   mute: '<path d="M11 5 6 9H3v6h3l5 4z"/><path d="m16 9 5 5m0-5-5 5"/>',
   person: '<circle cx="12" cy="8" r="3.5"/><path d="M5 20c0-3.6 3.1-6 7-6s7 2.4 7 6"/>',
+  play: '<circle cx="12" cy="12" r="9"/><path d="M10 8.5v7l5.5-3.5z"/>',
+  chevron: '<path d="m6 9 6 6 6-6"/>',
 };
 const icon = name => `<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">${ICONS[name] || ""}</svg>`;
 function fillIcons(root = document) { $$("[data-icon]", root).forEach(el => { if (!el.firstElementChild) el.innerHTML = icon(el.dataset.icon); }); }
+
+// ---------- the logo: the pulse icon's heartbeat drawn in pixels on a dark orange tile ----------
+// The 26 pixel positions are the pulse line (M8 22h7l4-9 6 18 4-9h7) snapped to a 2.5-unit grid.
+const LOGO_PX = [[0, 0], [1, 0], [2, 0], [3, 0], [3, -1], [3, -2], [4, -2], [4, -3], [4, -4], [5, -3], [5, -2], [5, -1], [5, 0], [6, 0], [6, 1],
+                 [6, 2], [6, 3], [7, 3], [7, 4], [7, 2], [8, 2], [8, 1], [8, 0], [9, 0], [10, 0], [11, 0]];
+let logoCount = 0;
+function fillLogos() {
+  $$("[data-logo]").forEach(el => {
+    if (el.firstElementChild) return;
+    const id = `logo-fill-${++logoCount}`;
+    el.innerHTML = `<svg viewBox="0 0 44 44" aria-hidden="true" focusable="false"><defs><linearGradient id="${id}" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#ff7a2e"/><stop offset="1" stop-color="#8a2c08"/></linearGradient></defs>
+      <rect x="2" y="2" width="40" height="40" rx="12" fill="url(#${id})"/>
+      ${LOGO_PX.map(([c, r]) => `<rect class="px" x="${(7.2 + c * 2.5).toFixed(2)}" y="${(20.9 + r * 2.5).toFixed(2)}" width="2.2" height="2.2" rx=".4"/>`).join("")}</svg>`;
+    // a light runs along the line, pixel by pixel (set from the script: the page's policy allows no inline styles)
+    $$(".px", el).forEach((px, i) => { px.style.animationDelay = `${(i * 0.055).toFixed(3)}s`; });
+  });
+}
 
 // ---------- states: one word, one colour, one icon each ----------
 const STATES = {
@@ -211,6 +231,9 @@ document.addEventListener("keydown", () => Sound.unlock(), true);
 function showApp() {
   $("#login").hidden = true; $("#app").hidden = false;
   $("#who").textContent = S.name || "";
+  const words = (S.name || "").split(" ").filter(Boolean);          // "Community clinician 1" -> "C1"
+  const last = words.length > 1 ? words[words.length - 1] : "";
+  $("#me-initials").textContent = ((words[0] || "?")[0] + (/^\d+$/.test(last) ? last : (last[0] || ""))).toUpperCase();
   loadDemo();
   go();
 }
@@ -250,7 +273,7 @@ function go() {
   clearTimeout(S.timer);
   const before = S.route, next = route();
   S.gen++; S.route = next;
-  $$(".tabs a").forEach(a => a.dataset.nav === next.view ? a.setAttribute("aria-current", "page") : a.removeAttribute("aria-current"));
+  $$(".rail [data-nav]").forEach(a => a.dataset.nav === next.view ? a.setAttribute("aria-current", "page") : a.removeAttribute("aria-current"));
   const stay = before?.view === "overview" && next.view === "overview" && $("#ws");
   if (next.view === "overview") {
     const chosen = next.id || null;                  // no patient in the address: the one who most needs attention
@@ -260,7 +283,7 @@ function go() {
   if (stay) {
     $("#ws").classList.add("switching");
   } else {
-    S.painted = {};
+    S.painted = {}; S.entered = null;              // arriving on the page: the cards animate in again
     $("#view").innerHTML = '<div class="skeleton" aria-label="Loading"></div>';
     window.scrollTo(0, 0);
   }
@@ -291,8 +314,9 @@ async function refreshOverview() {
   const latest = S.ov.patients.map(p => p.last_reading).filter(Boolean).sort().pop();
   const on = latest && Date.now() - ms(latest) < 12 * 60000;
   $("#live").classList.toggle("on", !!on);
-  $("#live-text").textContent = on ? `Live · ${new Date().toLocaleTimeString("en-GB")}` : "No live data";
+  $("#live-text").textContent = on ? `Live · ${new Date().toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })}` : "No live data";
   $("#live").title = $("#live-text").textContent;
+  $("#me-initials").title = `${S.name || ""} · ${$("#live-text").textContent}`;
   updateEmergency();
 }
 
@@ -313,7 +337,7 @@ let resizeTimer;
 window.addEventListener("resize", () => {
   clearTimeout(resizeTimer);
   resizeTimer = setTimeout(() => {
-    if (S.route?.view === "overview" && S.story) { S.painted.timeline = null; S.painted.selector = null; drawTimeline(S.story); renderSide(); }
+    if (S.route?.view === "overview" && S.story) { S.painted.hist = null; S.painted.selector = null; drawHistory(S.story); renderSide(); }
   }, 150);
 });
 
@@ -323,7 +347,7 @@ function showDemo(d) {
   b.hidden = !d.enabled;
   b.setAttribute("aria-checked", String(!!d.on));
   b.classList.toggle("on", !!d.on);
-  $(".demo-label", b).textContent = d.on ? "Demo on" : "Demo";
+  $(".demo-label", b).textContent = d.on ? "Demo on" : "Demo mode";
 }
 async function loadDemo() {
   try { showDemo(await api("/demo")); } catch { $("#demo").hidden = true; }
@@ -384,7 +408,7 @@ function updateEmergency() {
   }
   const p = fresh[0], a = p.alert, v = a.vitals || {};
   const limit = p.spo2_target;
-  const fact = (k, val, unit, hot) => `<div class="em-fact ${hot ? "hot" : ""}"><div class="k">${esc(k)}</div><div class="v">${val}${unit ? `<small>${esc(unit)}</small>` : ""}</div></div>`;
+  const fact = (k, val, unit, hot) => `<div class="em-fact ${hot ? "hot" : ""}"><div class="k">${esc(k)}</div><div class="fv">${val}${unit ? `<small>${esc(unit)}</small>` : ""}</div></div>`;
   const facts = [
     v.spo2 != null ? fact("Oxygen", esc(Math.round(v.spo2)), "%", limit != null && v.spo2 < limit) : "",
     limit != null ? fact("Personal limit", esc(limit), "%", false) : "",
@@ -444,6 +468,15 @@ function mostUrgent() {
   return [...(S.ov?.patients || [])].sort((a, b) => rank(a) - rank(b) || a.id.localeCompare(b.id))[0];
 }
 function selectedCard() { return S.ov?.patients.find(p => p.id === S.selected); }
+const SHORT = { systolic_bp: "Blood pressure", skin_temp_change: "Skin temp" };
+const withUnit = (m, v) => `${fmt(m, v)}${M[m].u === "%" ? "%" : m === "skin_temp_change" ? " °C" : " " + M[m].u}`;
+const rangeText = () => S.hours === 72 ? "last 3 days" : `last ${S.hours} h`;
+
+// A folded section: closed until clicked, then it slides open (it remembers being open while you move between patients)
+const fold = (key, title) => `<section class="fold ${S.folds[key] ? "open" : ""}" id="fold-${key}">
+    <button class="fold-head" type="button" data-fold="${key}" aria-expanded="${S.folds[key]}" aria-controls="fold-${key}-body">
+      <span class="ttl">${title}</span><span class="sum" id="fold-${key}-sum"></span>${icon("chevron").replace('class="icon"', 'class="icon chev"')}</button>
+    <div class="fold-body" id="fold-${key}-body"><div class="fold-inner"><div class="fold-pad" id="fold-${key}-pad"></div></div></div></section>`;
 
 VIEWS.overview = async function overview(gen) {
   if (!S.ov.patients.length) { paint("none", $("#view"), '<div class="glass panel empty">No patients are assigned to you.</div>'); return; }
@@ -454,13 +487,10 @@ VIEWS.overview = async function overview(gen) {
   if (!$("#ws")) {
     $("#view").innerHTML = `<div class="ov">
       <section class="ws" id="ws" aria-live="off"><div id="ws-head"></div><div id="ws-status"></div>
-        <div class="vitals" id="ws-vitals"></div>
-        <section class="glass panel" id="ws-chart"><div class="chart-head"><h2 class="panel-title">History</h2><div class="chart-tools" id="chart-tools"></div></div>
-          <div id="timeline"><div class="skeleton"></div></div>
-          <div class="legend"><span><i class="line"></i>reading</span><span><i class="limit"></i>personal limit</span><span><i class="usual"></i>usual for this patient</span>
-            <span><i class="band"></i>normal range</span><span>a break in a line = no readings</span><span>hover to read the values at one moment</span></div></section>
-        <div id="ws-details"></div></section>
-      <aside class="side" aria-label="Patients and monitoring kit"><section class="glass panel" id="selector"></section><section class="glass panel" id="kit"></section></aside></div>`;
+        <div class="vitals" id="ws-vitals"></div>${fold("history", "Monitoring history")}${fold("events", "Patient history")}</section>
+      <aside class="side" aria-label="Your patients"><section class="glass panel" id="selector"></section></aside></div>`;
+    $("#fold-history-pad").innerHTML = '<div class="hist-tools" id="hist-tools"></div><div class="hist" id="hist"></div>';
+    $("#fold-events-pad").innerHTML = '<div id="events"></div>';
   }
   renderSide();
   const key = `${S.selected}|${S.hours}`;
@@ -474,16 +504,16 @@ VIEWS.overview = async function overview(gen) {
   $("#ws").classList.remove("switching");
 };
 
+// The patient list: who needs attention first, one line each
 function renderSide() {
   const groups = [["attention", "Needs attention"], ["stable", "Stable"], ["nosignal", "No signal"]];
   const row = p => {
     const s = st(p), L = p.latest;
-    const key = L.spo2 ? `O₂ ${value("spo2", L)}%` : L.heart_rate ? `♥ ${value("heart_rate", L)}` : "";
+    const key = L.spo2 ? `O₂ ${value("spo2", L)}` : L.heart_rate ? `♥ ${value("heart_rate", L)}` : "";
     const keyTone = L.spo2 ? tone("spo2", L.spo2.value, p.spo2_target) : L.heart_rate ? tone("heart_rate", L.heart_rate.value) : "";
     const val = s.cls === "nosig" && p.last_reading ? `last ${clock(p.last_reading)}` : key;
     return `<a class="sel-row" href="#/patient/${encodeURIComponent(p.id)}" ${p.id === S.selected ? 'aria-current="true"' : ""}
-        aria-label="${esc(p.name)}, ${esc(s.word)}"><span class="sel-icon i-${s.cls}">${icon(s.icon)}</span>
-      <span><span class="sel-name">${esc(p.name)}</span><br><span class="sel-id">${esc(p.id)} · ${esc(s.word)}</span></span>
+        aria-label="${esc(p.name)}, ${esc(s.word)}"><span class="dot d-${s.cls}"></span><span class="sel-name">${esc(p.name)}</span>
       <span class="sel-val ${keyTone === "crit" ? "v-act-text" : keyTone === "warn" ? "v-eye-text" : ""}">${esc(val)}</span></a>`;
   };
   const body = groups.map(([g, title]) => {
@@ -496,56 +526,60 @@ function renderSide() {
   const me = selectedCard();
   const html = phone
     ? `<details class="selector-fold"><summary class="panel-title"><span>${esc(me?.name || "")} · change patient</span><span>${S.ov.patients.length} ▾</span></summary>${body}</details>`
-    : `<h2 class="panel-title"><span>Your patients</span><span>${S.ov.patients.length}</span></h2>${body}`;
+    : `<h2 class="panel-title"><span>Patients</span><span>${S.ov.patients.length}</span></h2>${body}`;
   const wasOpen = $("#selector details")?.open;
   paint("selector", $("#selector"), html, el => { if (wasOpen) el.querySelector("details").open = true; });
-  if (me) {
-    const devices = me.kit.map(name => {
-      const m = name === "BP bracelet" ? "systolic_bp" : name === "Glucose sensor" ? "glucose" : "heart_rate";
-      const at = me.latest[m]?.at;
-      const fresh = at && Date.now() - ms(at) < (m === "systolic_bp" ? 4 * 3600e3 : 15 * 60e3);
-      const ic = name === "BP bracelet" ? "bracelet" : name === "Glucose sensor" ? "sensor" : name === "Bedside monitor" ? "monitor" : "watch";
-      return `<div class="device ${fresh ? "" : "off"}"><span class="sel-icon">${icon(ic)}</span><div><b>${esc(name)}</b><span>${at ? "Last reading " + esc(ago(at)) : "No recent reading"}</span></div></div>`;
-    });
-    if (me.device !== "hospital monitor") {
-      const live = me.last_reading && Date.now() - ms(me.last_reading) < 12 * 60000;
-      devices.push(`<div class="device ${live ? "" : "off"}"><span class="sel-icon">${icon("phone")}</span><div><b>Phone gateway</b><span>${live ? "Connected" : "No signal: readings are kept on the phone and sent later"}</span></div></div>`);
-    }
-    paint("kit", $("#kit"), `<h2 class="panel-title">Monitoring kit</h2>${devices.join("")}`);
-  }
 }
 
-function statusPanel(p, story) {
-  const s = st(p), a = p.alert, L = story.limits;
-  const change = cls => `<button class="btn ${cls}" type="button" data-limits>${icon("sliders")}Change limits</button>`;
-  let text, facts = [], actions;
+// The status strip: one word, one sentence, and the one action that matters now
+function statusPanel(p) {
+  const s = st(p), a = p.alert;
+  const change = '<button class="btn ghost" type="button" data-limits>Change limits</button>';
+  let text, facts = [], actions = change;
   if (a) {
     text = esc(a.reason);
-    facts = [`Started <b>${esc(clock(a.measured_at))}</b>`, `Readings outside limit <b>${esc(a.readings_in_episode)}</b>`,
-             `${a.escalated ? "Escalation" : "Escalates in"} ${countdown(a)}`];
-    actions = `<button class="btn primary" type="button" data-ack="${a.id}">Acknowledge alert</button>${change("quiet")}`;
-  } else {
+    facts = [`Started <b>${esc(clock(a.measured_at))}</b>`, `${a.escalated ? "Escalation" : "Escalates in"} ${countdown(a)}`];
+    actions = `${change}<button class="btn primary" type="button" data-ack="${a.id}">Acknowledge alert</button>`;
+  } else if (p.state === "Stable") {
     const changes = p.changes.map(c => esc(c.text));
-    if (p.state === "Stable") text = changes.length ? "Within limits. Compared with usual: " + changes.join("; ") + "." : "No significant changes from this patient's usual measurements.";
-    else if (p.state === "Keep an eye") {
-      text = esc(p.why) + ".";
-      facts = changes.map(c => `<b>${c}</b>`);
-      if (L.spo2_low != null) facts.push(`Personal oxygen limit <b>${esc(L.spo2_low)}%</b>`);
-    } else {
-      text = esc(p.why) + ".";
-      if (p.last_reading) facts = [`Last reading <b>${esc(clock(p.last_reading))}</b> (${esc(ago(p.last_reading))})`,
-                                   Object.keys(p.latest).length ? "Values below are the last received, not live" : "Old values are not shown as current"];
+    text = changes.length ? "Within limits. Compared with usual: " + changes.join("; ") + "." : "Within limits, and no significant change from this patient's usual readings.";
+  } else {
+    text = esc(p.why) + ".";
+    if (p.state !== "Keep an eye" && p.last_reading) {
+      facts = [`Last reading <b>${esc(clock(p.last_reading))}</b> (${esc(ago(p.last_reading))})`,
+               Object.keys(p.latest).length ? "the values below are the last received, not live" : "old values are not shown as current"];
     }
-    actions = change("");
   }
-  return `<section class="status glass s-${s.cls}" aria-label="Clinical status">
-    <div class="status-icon">${icon(s.icon)}</div>
-    <div><div class="status-word">${esc(s.word.toUpperCase())}</div><div class="status-text">${text}</div>
-      ${facts.length ? `<div class="status-facts">${facts.map(f => `<span>${f}</span>`).join("")}</div>` : ""}</div>
+  return `<section class="status s-${s.cls}" aria-label="Clinical status"><span class="status-dot"></span><span class="status-word">${esc(s.word)}</span>
+    <div class="status-main"><div class="status-text">${text}</div>${facts.length ? `<div class="status-facts">${facts.map(f => `<span>${f}</span>`).join("")}</div>` : ""}</div>
     <div class="status-actions">${actions}</div></section>`;
 }
 
-function vitalTiles(p, story) {
+// A small trend line of the latest readings (the last two hours, or the last few readings of a sparse measurement)
+function spark(m, story, cls) {
+  const t = story.series.t, vals = story.series[m] || [];
+  const known = [];
+  for (let i = 0; i < vals.length; i++) if (vals[i] != null) known.push([ms(t[i]), vals[i]]);
+  if (known.length < 2) return '<svg class="spark" viewBox="0 0 120 28" aria-hidden="true"></svg>';
+  const end = known[known.length - 1][0], every = story.every[m] || 1;
+  let pts = known.filter(([tt]) => tt >= end - Math.max(2 * 3600e3, every * 8 * 60000));
+  if (pts.length < 2) pts = known.slice(-8);
+  if (pts.length > 40) {                                    // minute-by-minute readings: average them into 30 steps, so the trend shows
+    const a = pts[0][0], size = (end - a) / 30 || 1, sums = new Map();
+    for (const [tt, v] of pts) { const k = Math.min(29, Math.floor((tt - a) / size)), b = sums.get(k) || [0, 0, 0]; sums.set(k, [b[0] + tt, b[1] + v, b[2] + 1]); }
+    pts = [...sums.values()].map(([st_, sv, n]) => [st_ / n, sv / n]);
+  }
+  const t0 = pts[0][0], t1 = pts[pts.length - 1][0];
+  let lo = Math.min(...pts.map(q => q[1])), hi = Math.max(...pts.map(q => q[1]));
+  const least = (M[m]?.span || 1) / 4;                       // do not magnify tiny wobbles into big swings
+  if (hi - lo < least) { const mid = (hi + lo) / 2; lo = mid - least / 2; hi = mid + least / 2; }
+  const X = tt => t1 === t0 ? 60 : ((tt - t0) / (t1 - t0)) * 120;
+  const Y = v => 25 - ((v - lo) / (hi - lo)) * 22;
+  const d = pts.map(([tt, v], i) => `${i ? "L" : "M"}${X(tt).toFixed(1)} ${Y(v).toFixed(1)}`).join(" ");
+  return `<svg class="spark ${cls}" viewBox="0 0 120 28" preserveAspectRatio="none" aria-hidden="true"><path pathLength="1" d="${d}"/></svg>`;
+}
+
+function vitalTiles(p, story, enter) {
   const L = p.latest, usual = story.usual, limits = story.limits, stale = p.state === "No signal";
   const order = ["spo2", "heart_rate", "resp_rate", "systolic_bp", "glucose", "temperature", "skin_temp_change"]
     .filter(m => story.every[m] != null);
@@ -555,208 +589,188 @@ function vitalTiles(p, story) {
     if (outside(m, v, limits)) t = "crit";
     const band = normalBand(m);
     const dir = m === "skin_temp_change" ? "Changed" : m === "spo2" ? "Low" : band && v > band[1] ? "High" : "Low";
-    const status = x == null ? "" : t === "crit" ? pill("act", dir) : t === "warn" ? pill("eye", dir) : pill("ok", "Normal");
+    const flag = x && (t === "crit" || t === "warn") ? `<span class="flag">${dir}</span>` : "";
     const sparse = (story.every[m] || 1) >= 60 || (x && Date.now() - ms(x.at) > 15 * 60000);
     const u = usual[m] != null ? `usual ${fmt(m, usual[m])}` : "usual not known yet";
-    const when = x && (sparse || stale) ? ` · ${stale ? "last received" : "measured"} ${clock(x.at)}` : "";
+    const when = x && (sparse || stale) ? ` · ${clock(x.at)}` : "";
     const cls = x == null ? "v-none" : t === "crit" ? "v-act" : t === "warn" ? "v-eye" : "";
-    return `<article class="vital glass ${cls} ${stale ? "stale" : ""}" aria-label="${esc(M[m].k)}">
-      <div class="vital-top"><span class="name">${icon(M[m].icon)}${esc(M[m].k)}</span>${status}</div>
-      <div class="vital-value">${x ? esc(value(m, L)) : "–"}<span class="unit">${x ? esc(m === "skin_temp_change" ? "°C" : M[m].u) : ""}</span></div>
-      <div class="vital-usual">${esc(u + when)}</div></article>`;
+    const shown = x ? value(m, L) : "–";
+    const countTo = enter && x && /^[+-]?\d+(\.\d+)?$/.test(shown) ? ` data-to="${esc(shown)}"` : "";
+    const unit = x ? (m === "skin_temp_change" ? "°C" : M[m].u) : "", long = shown.length > 4;   // 148/93: the unit moves up beside the name
+    return `<article class="v ${cls} ${stale ? "stale" : ""}" aria-label="${esc(M[m].k)}">
+      <div class="v-top">${long && unit ? `${m === "systolic_bp" ? "BP" : esc(SHORT[m] || M[m].k)} <span class="faint">${esc(unit)}</span>` : esc(SHORT[m] || M[m].k)}</div>
+      <div class="v-val ${long ? "long" : ""}"><span${countTo}>${esc(shown)}</span>${long ? "" : `<span class="unit">${esc(unit)}</span>`}</div>
+      ${spark(m, story, t === "crit" ? "sp-act" : t === "warn" ? "sp-eye" : x ? "" : "sp-none")}
+      <div class="v-foot"><span>${esc(u + when)}</span>${flag}</div></article>`;
   });
   if (story.every.irregular_rhythm != null) {
     const r = L.irregular_rhythm, irregular = r && r.value;
-    tiles.push(`<article class="vital glass ${r ? (irregular ? "v-eye" : "") : "v-none"} ${stale ? "stale" : ""}" aria-label="Heart rhythm">
-      <div class="vital-top"><span class="name">${icon("rhythm")}Heart rhythm</span>${r ? (irregular ? pill("eye", "Irregular") : pill("ok", "Normal")) : ""}</div>
-      <div class="vital-value word">${r ? (irregular ? "Irregular" : "Regular") : "–"}</div>
-      <div class="vital-usual">${r ? `checked ${esc(clock(r.at))}` : ""}</div></article>`);
+    tiles.push(`<article class="v ${r ? (irregular ? "v-eye" : "") : "v-none"} ${stale ? "stale" : ""}" aria-label="Heart rhythm">
+      <div class="v-top">Rhythm</div><div class="v-val txt">${r ? (irregular ? "Irregular" : "Regular") : "–"}</div>
+      ${spark("irregular_rhythm", story, irregular ? "sp-eye" : r ? "" : "sp-none")}
+      <div class="v-foot"><span>${r ? `checked ${esc(clock(r.at))}` : ""}</span></div></article>`);
   }
   return tiles.join("");
+}
+
+// Numbers count up when a patient's cards first arrive
+function countUp(root) {
+  if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  $$("[data-to]", root).forEach((el, k) => {
+    const text = el.dataset.to, to = parseFloat(text), places = (text.split(".")[1] || "").length, plus = text.startsWith("+");
+    const t0 = performance.now() + 200 + k * 90;
+    const step = now => {
+      const q = Math.min(1, Math.max(0, (now - t0) / 1000)), v = to * (1 - Math.pow(1 - q, 3));
+      el.textContent = q >= 1 ? text : `${plus && v >= 0 ? "+" : ""}${v.toFixed(places)}`;
+      if (q < 1) requestAnimationFrame(step);
+    };
+    el.textContent = `${plus ? "+" : ""}${(0).toFixed(places)}`;
+    requestAnimationFrame(step);
+  });
 }
 
 const LIMIT_FIELDS = [["spo2_low", "Oxygen below", "%"], ["hr_low", "Heart rate below", "bpm"], ["hr_high", "Heart rate above", "bpm"],
   ["sbp_low", "Systolic BP below", "mmHg"], ["sbp_high", "Systolic BP above", "mmHg"], ["temp_high", "Temperature above", "°C"],
   ["glucose_low", "Glucose below", "mg/dL"], ["glucose_high", "Glucose above", "mg/dL"]];
 
-const DETAIL_TABS = [["events", "What happened"], ["why", "Why this status"], ["limits", "Personal limits"]];
-
-// One panel, three tabs: what happened, why the status is what it is, and the patient's own limits
-function detailPanels(p, story) {
-  const sc = story.score, L = p.latest;
-  const tab = DETAIL_TABS.some(([k]) => k === S.detailTab) ? S.detailTab : "events";
-  let body;
-  if (tab === "why") {
-    const parts = sc.parts.map(x => `<div class="kv"><span>${esc(x.name)} ${esc(value(x.measure, L) ?? x.value)}</span><span class="pts p${x.points}">+${x.points}</span></div>`).join("");
-    const note = sc.threshold ? `Alerts when the score is ${sc.threshold} or more on 2 readings in a row, or a reading crosses a personal limit.` :
-                 "Bedside monitor: every reading is judged on all vital signs; the points show which ones drive it.";
-    body = `<div class="kv"><span><b>Early-warning score</b></span><span><b>${sc.total ?? "–"}</b></span></div>${parts || '<p class="faint">No fresh readings.</p>'}
-      <p class="note">${esc(note)} Breathing, skin temperature and rhythm are shown, not scored.</p>`;
-  } else if (tab === "limits") {
-    const set = LIMIT_FIELDS.filter(([k]) => story.limits[k] != null)
-      .map(([k, t, u]) => `<div class="kv"><span>${esc(t)}</span><span>${esc(story.limits[k])} ${esc(u)}</span></div>`).join("");
-    body = `${set || '<p class="faint">No personal limits set.</p>'}
-      <p class="note">Only this patient's own clinician can change them, with a reason. Impossible values are refused.</p>`;
-  } else {
-    const events = story.events.slice(0, 40).map(e => `<li class="ev-${esc(e.kind)}"><time datetime="${esc(e.at)}">${clock(e.at)}</time><span>${esc(e.text)}</span></li>`).join("");
-    body = events ? `<ul class="events">${events}</ul>` : '<p class="faint">Nothing to report in this period.</p>';
-  }
-  return `<section class="glass panel" aria-label="Details"><div class="detail-tabs seg" role="group" aria-label="Details">${DETAIL_TABS.map(([k, t]) =>
-      `<button type="button" data-detail="${k}" aria-pressed="${k === tab}">${t}</button>`).join("")}</div>${body}</section>`;
-}
-
 function renderWorkspace() {
   const story = S.story, p = selectedCard() || story.patient;
-  const s = st(p);
-  const live = p.last_reading && Date.now() - ms(p.last_reading) < 12 * 60000;
-  const head = `<div class="p-head"><div><div class="p-name">${esc(p.name)}</div>
-      <div class="p-meta"><span class="chip">${icon("person")}${esc(p.id)}</span><span class="chip">${esc(p.age_band)}</span>
-        <span class="chip">${esc(conditions(p.conditions))}</span><span class="chip">${icon(p.device === "hospital monitor" ? "monitor" : "watch")}${esc(p.kit.join(" + "))}</span>
-        <span class="chip">${esc(place(p))}</span></div></div>
-      <div class="p-live"><span class="live ${live ? "on" : ""}"><span class="dot"></span>${live ? "Live connection" : esc(s.word)}</span>
-        <b>${p.last_reading ? "Last reading " + esc(clockS(p.last_reading)) : "No readings yet"}</b></div></div>`;
-  paint("head", $("#ws-head"), head);
-  const statusChanged = paint("status", $("#ws-status"), statusPanel(p, story));
-  if (statusChanged) tickCountdowns();
-  paint("vitals", $("#ws-vitals"), p.last_reading ? vitalTiles(p, story)
+  const name = esc(p.name).replace(/(\S+)$/, "<em>$1</em>");
+  paint("head", $("#ws-head"), `<div class="p-head"><h1 class="p-name">${name}</h1><span class="p-meta">${esc(p.id)} · ${esc(conditions(p.conditions))}</span></div>`);
+  if (paint("status", $("#ws-status"), statusPanel(p))) tickCountdowns();
+  const enter = S.entered !== p.id, vit = $("#ws-vitals");
+  const drawn = paint("vitals", vit, p.last_reading ? vitalTiles(p, story, enter)
         : '<div class="glass panel empty">Waiting for the first readings from this patient\'s kit. Nothing is shown until real readings arrive.</div>');
-  paint("tools", $("#chart-tools"), `<div class="seg" role="group" aria-label="Time range">${[6, 24, 72].map(h => `<button type="button" data-hours="${h}" aria-pressed="${h === S.hours}">${h === 72 ? "3 days" : h + " h"}</button>`).join("")}</div>
-      <button class="btn quiet" type="button" data-showall aria-pressed="${S.showAll}">${S.showAll ? "Oxygen and heart rate only" : "Show every measurement"}</button>`);
-  drawTimeline(story);
-  paint("details", $("#ws-details"), detailPanels(p, story));
+  if (drawn) {
+    vit.classList.toggle("enter", enter);
+    if (enter) {
+      $$(".v", vit).forEach((card, i) => { card.style.animationDelay = `${i * 70}ms`; });   // set from the script: no inline styles
+      countUp(vit);
+    }
+  }
+  if (p.last_reading) S.entered = p.id;
+  const m = pickMetric(story);
+  paint("sum-history", $("#fold-history-sum"), m ? `${esc(M[m].k)} · ${rangeText()}` : "No readings yet");
+  paint("tools", $("#hist-tools"), histTools(story));
+  drawHistory(story);
+  const n = story.events.length;
+  paint("sum-events", $("#fold-events-sum"), `${n ? n : "No"} event${n === 1 ? "" : "s"} · ${rangeText()}`);
+  paint("events", $("#events"), eventsList(story));
 }
 
-// The history chart: oxygen and heart rate (or every measurement) on one shared time axis, with a synchronised hover line
-function drawTimeline(story) {
-  const holder = $("#timeline");
+// ---------- Monitoring history: one measurement at a time, labelled on the chart itself (no legend to decode) ----------
+function measuresIn(story) { return Object.keys(M).filter(m => story.every[m] != null && story.series[m]?.some(v => v != null)); }
+function pickMetric(story) {
+  const avail = measuresIn(story);
+  if (!avail.includes(S.metric)) S.metric = avail.includes("spo2") ? "spo2" : avail[0] || null;
+  return S.metric;
+}
+function histTools(story) {
+  return `<div class="seg" role="group" aria-label="Measurement">${measuresIn(story).map(m =>
+      `<button type="button" data-metric="${m}" aria-pressed="${m === S.metric}">${esc(SHORT[m] || M[m].k)}</button>`).join("")}</div>
+    <div class="seg" role="group" aria-label="Time range">${[6, 24, 72].map(h =>
+      `<button type="button" data-hours="${h}" aria-pressed="${h === S.hours}">${h === 72 ? "3 days" : h + " h"}</button>`).join("")}</div>`;
+}
+
+function drawHistory(story) {
+  const holder = $("#hist");
   if (!holder) return;
+  const m = pickMetric(story);
+  if (!m) { paint("hist", holder, '<p class="faint">No readings in this period.</p>'); return; }
+  const W = Math.max(280, Math.round(holder.clientWidth || 700)), H = 222, top = 24, bottom = 196;
   const from = ms(story.from), to = ms(story.now);
-  const W = Math.max(260, (holder.clientWidth || 800) - 150), H = 76;
-  const t = story.series.t.map(ms);
+  const t = story.series.t.map(ms), vals = story.series[m], every = story.every[m] || 1;
   const x = time => ((time - from) / (to - from)) * W;
-  const target = story.limits.spo2_low;
-  const rows = [];
-  const actColour = { sleeping: "rgba(217,200,245,.10)", resting: "rgba(217,200,245,.16)", working: "rgba(244,182,196,.18)",
-                      walking: "rgba(244,182,196,.26)", exercise: "rgba(255,181,71,.26)" };
-  const segs = story.activity.map(s => {
-    const a = Math.max(0, x(ms(s.start))), b = Math.min(W, x(ms(s.end)) + W / (story.hours * 60));
-    const label = b - a > 70 ? `<text x="${a + 7}" y="19" fill="#f3dbe2" font-size="11">${esc(ACTIVITY[s.activity] || s.activity)}</text>` : "";
-    return `<rect x="${a.toFixed(1)}" y="2" width="${Math.max(1, b - a).toFixed(1)}" height="26" rx="6" fill="${actColour[s.activity] || "rgba(255,255,255,.06)"}"/>${label}`;
-  }).join("");
-  rows.push(`<div class="tl-label"><div class="k">Doing</div></div><div class="tl-row band tl-plot"><svg class="tl-svg" viewBox="0 0 ${W} 30" width="${W}" height="30" role="img" aria-label="What the patient was doing">${segs}</svg></div>`);
-
-  const alertLines = story.alerts.map(a => x(ms(a.measured_at))).filter(v => v >= 0 && v <= W);
-  const wanted = S.showAll ? Object.keys(M) : ["spo2", "heart_rate"];
-  const measures = wanted.filter(m => story.every[m] != null && story.series[m].some(v => v != null));
-  for (const m of measures) {
-    const vals = story.series[m], every = story.every[m] || 1;
-    const known = vals.map((v, i) => [t[i], v]).filter(([, v]) => v != null);
-    const usual = story.usual[m];
-    const limits = { spo2: [story.limits.spo2_low], heart_rate: [story.limits.hr_low, story.limits.hr_high],
-                     systolic_bp: [story.limits.sbp_low, story.limits.sbp_high], glucose: [story.limits.glucose_low, story.limits.glucose_high],
-                     temperature: [story.limits.temp_high] }[m]?.filter(v => v != null) || [];
-    let lo = Math.min(...known.map(k => k[1]), ...limits, usual ?? Infinity), hi = Math.max(...known.map(k => k[1]), ...limits, usual ?? -Infinity);
-    if (hi - lo < M[m].span) { const mid = (hi + lo) / 2; lo = mid - M[m].span / 2; hi = mid + M[m].span / 2; }
-    if (M[m].max != null && hi > M[m].max) { lo -= hi - M[m].max; hi = M[m].max; }
-    const pad = (hi - lo) * 0.1; lo -= pad; hi += pad;
-    const y = v => (H - 6) - ((v - lo) / (hi - lo)) * (H - 12);
-    let svg = "";
-    const band = normalBand(m);
-    if (band) {
-      const top = y(Math.min(band[1], hi)), bottom = y(Math.max(band[0], lo));
-      if (bottom > top) svg += `<rect x="0" y="${top.toFixed(1)}" width="${W}" height="${(bottom - top).toFixed(1)}" fill="rgba(62,230,193,.07)"/>`;
-    }
-    if (usual != null) svg += `<line x1="0" x2="${W}" y1="${y(usual).toFixed(1)}" y2="${y(usual).toFixed(1)}" stroke="#aab4cc" stroke-dasharray="1 4" opacity=".7"/>`;
-    for (const l of limits) svg += `<line x1="0" x2="${W}" y1="${y(l).toFixed(1)}" y2="${y(l).toFixed(1)}" stroke="#ff7a66" stroke-dasharray="5 4" opacity=".85"/>`;
-    for (const ax of alertLines) svg += `<line x1="${ax.toFixed(1)}" x2="${ax.toFixed(1)}" y1="0" y2="${H}" stroke="#ff7a66" stroke-width="1.5" opacity=".8"/>`;
-    if (every >= 60 || known.length < 40) {
-      svg += known.map(([tt, v]) => `<circle cx="${x(tt).toFixed(1)}" cy="${y(v).toFixed(1)}" r="3.5" fill="#d9c8f5"/>`).join("");
-    } else {
-      const gap = Math.max(3 * every, 15) * 60000;
-      let run = [], prev = null;
-      const runs = [];
-      for (const [tt, v] of known) {
-        if (prev != null && tt - prev > gap) { runs.push(run); run = []; }
-        run.push(`${x(tt).toFixed(1)},${y(v).toFixed(1)}`); prev = tt;
-      }
-      runs.push(run);
-      svg += runs.map(r => r.length > 1 ? `<polyline points="${r.join(" ")}" fill="none" stroke="#d9c8f5" stroke-width="1.6" stroke-linejoin="round"/>`
-                                        : `<circle cx="${r[0].split(",")[0]}" cy="${r[0].split(",")[1]}" r="2" fill="#d9c8f5"/>`).join("");
-    }
-    if (m === "heart_rate" || m === "spo2") {
-      svg += vals.map((v, i) => v != null && (story.series.status[i] === "Warning" || story.series.status[i] === "Critical")
-        ? `<circle cx="${x(t[i]).toFixed(1)}" cy="${y(v).toFixed(1)}" r="3" fill="${story.series.status[i] === "Critical" ? "#ff7a66" : "#ffb547"}"/>` : "").join("");
-    }
-    const L = story.patient.latest;
-    const now = L[m] ? value(m, L) : null;
-    rows.push(`<div class="tl-label" data-m="${m}"><div class="k">${esc(M[m].k)}</div>
-        <div class="v ${L[m] ? tone(m, L[m].value, target) : "none"}">${now == null ? "–" : esc(now)} <span class="faint small">${esc(M[m].u)}</span></div>
-        <div class="at"></div></div>
-      <div class="tl-row tl-plot"><svg class="tl-svg" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" role="img" aria-label="${esc(M[m].k)} over the period">${svg}</svg></div>`);
+  const known = vals.map((v, i) => [t[i], v]).filter(([, v]) => v != null);
+  const usual = story.usual[m], Lm = story.limits;
+  const limits = ({ spo2: [["personal limit", Lm.spo2_low]], heart_rate: [["low limit", Lm.hr_low], ["high limit", Lm.hr_high]],
+                    systolic_bp: [["low limit", Lm.sbp_low], ["high limit", Lm.sbp_high]], glucose: [["low limit", Lm.glucose_low], ["high limit", Lm.glucose_high]],
+                    temperature: [["high limit", Lm.temp_high]] }[m] || []).filter(([, v]) => v != null);
+  let lo = Math.min(...known.map(k => k[1]), ...limits.map(l => l[1]), usual ?? Infinity);
+  let hi = Math.max(...known.map(k => k[1]), ...limits.map(l => l[1]), usual ?? -Infinity);
+  if (hi - lo < M[m].span) { const mid = (hi + lo) / 2; lo = mid - M[m].span / 2; hi = mid + M[m].span / 2; }
+  if (M[m].max != null && hi > M[m].max) { lo -= hi - M[m].max; hi = M[m].max; }
+  const pad = (hi - lo) * 0.12; lo -= pad; hi += pad;
+  const y = v => bottom - ((v - lo) / (hi - lo)) * (bottom - top);
+  let svg = `<line class="base" x1="0" x2="${W}" y1="${bottom}" y2="${bottom}"/>`;
+  for (const [label, v] of limits) {               // the patient's own limits: dashed red, named on the line
+    const yy = y(v), below = usual != null ? v < usual : yy < (top + bottom) / 2;
+    svg += `<line class="limit" x1="0" x2="${W}" y1="${yy.toFixed(1)}" y2="${yy.toFixed(1)}"/>
+      <text class="limit-t" x="4" y="${(below ? yy + 15 : yy - 6).toFixed(1)}">${esc(label)} ${esc(withUnit(m, v))}</text>`;
   }
-  if (S.showAll && story.every.irregular_rhythm != null) {
-    const r = story.series.irregular_rhythm;
-    const blocks = r.map((v, i) => v === 1 ? `<rect x="${x(t[i]).toFixed(1)}" y="6" width="${Math.max(2, W / (story.hours * 4)).toFixed(1)}" height="18" fill="#ffb547"/>` : "").join("");
-    rows.push(`<div class="tl-label" data-m="irregular_rhythm"><div class="k">Heart rhythm</div><div class="v small">${r.some(v => v === 1) ? "Irregular episodes" : "Regular"}</div><div class="at"></div></div>
-      <div class="tl-row band tl-plot"><svg class="tl-svg" viewBox="0 0 ${W} 30" width="${W}" height="30" role="img" aria-label="Irregular rhythm episodes">
-        <line x1="0" x2="${W}" y1="15" y2="15" stroke="rgba(255,255,255,.08)"/>${blocks}</svg></div>`);
+  if (usual != null) {                              // the patient's usual value: dotted, named on the line
+    const yy = y(usual);
+    svg += `<line class="usual" x1="0" x2="${W}" y1="${yy.toFixed(1)}" y2="${yy.toFixed(1)}"/>
+      <text x="4" y="${(yy - 6).toFixed(1)}">usual ${esc(withUnit(m, usual))}</text>`;
   }
-  if (!measures.length) rows.push('<div></div><p class="faint">No readings in this period.</p>');
-  const stepH = (story.hours <= 6 ? 1 : story.hours <= 24 ? 3 : 12) * (W < 420 ? 2 : 1);   // fewer labels on a narrow chart
-  const first = Math.ceil(from / (stepH * 3600e3)) * stepH * 3600e3;
-  const ticks = [];
-  for (let tt = first; tt <= to; tt += stepH * 3600e3) ticks.push(tt);
-  const html = `<div class="tl-grid" id="tl-grid">${rows.join("")}<div></div><div class="tl-axis" id="tl-axis"></div><div class="cross" id="cross" hidden><span class="cross-time" id="cross-time"></span></div></div>`;
-  const changed = paint("timeline", holder, html, () => {
-    const axisEl = $("#tl-axis");
-    for (const tt of ticks) {                       // positioned from script: the page's policy allows no inline styles
-      const s = document.createElement("span");
-      s.textContent = story.hours > 24 ? dayClock(new Date(tt).toISOString()) : clock(new Date(tt).toISOString());
-      s.style.left = `${(x(tt) / W) * 100}%`;
-      axisEl.appendChild(s);
+  for (const a of story.alerts) {                   // when an alert was raised
+    const ax = x(ms(a.measured_at));
+    if (ax < 0 || ax > W) continue;
+    svg += `<line class="alarm" x1="${ax.toFixed(1)}" x2="${ax.toFixed(1)}" y1="${top}" y2="${bottom}"/>
+      <text class="alarm-t" x="${Math.min(Math.max(ax, 16), W - 16).toFixed(1)}" y="${top - 8}" text-anchor="middle">alert</text>`;
+  }
+  if (every >= 60 || known.length < 40) {           // sparse measurements: one dot per reading
+    svg += known.map(([tt, v]) => `<circle class="pt" cx="${x(tt).toFixed(1)}" cy="${y(v).toFixed(1)}" r="3.5"/>`).join("");
+  } else {                                          // frequent ones: a line, broken where there were no readings
+    const gap = Math.max(3 * every, 15) * 60000, runs = [];
+    let run = [], prev = null;
+    for (const [tt, v] of known) {
+      if (prev != null && tt - prev > gap) { runs.push(run); run = []; }
+      run.push([x(tt), y(v)]); prev = tt;
     }
-  });
-  if (changed) hoverLine(story, t, from, to);
+    runs.push(run);
+    svg += runs.map(r => r.length > 1
+      ? `<path class="ln" pathLength="1" d="${r.map(([px, py], i) => `${i ? "L" : "M"}${px.toFixed(1)} ${py.toFixed(1)}`).join(" ")}"/>`
+      : `<circle class="pt" cx="${r[0][0].toFixed(1)}" cy="${r[0][1].toFixed(1)}" r="2"/>`).join("");
+  }
+  if (m === "heart_rate" || m === "spo2") {         // readings the server judged concerning, in the status colours
+    svg += vals.map((v, i) => v != null && (story.series.status[i] === "Warning" || story.series.status[i] === "Critical")
+      ? `<circle class="${story.series.status[i] === "Critical" ? "crit" : "warn"}" cx="${x(t[i]).toFixed(1)}" cy="${y(v).toFixed(1)}" r="2.6"/>` : "").join("");
+  }
+  const stepH = (story.hours <= 6 ? 1 : story.hours <= 24 ? 3 : 12) * (W < 520 ? 2 : 1);
+  for (let tt = Math.ceil(from / (stepH * 3600e3)) * stepH * 3600e3; tt <= to; tt += stepH * 3600e3) {
+    const tx = x(tt), anchor = tx < 24 ? "start" : tx > W - 24 ? "end" : "middle";
+    svg += `<text x="${tx.toFixed(1)}" y="${H - 4}" text-anchor="${anchor}">${esc(story.hours > 24 ? dayClock(new Date(tt).toISOString()) : clock(new Date(tt).toISOString()))}</text>`;
+  }
+  const html = `<svg class="hist-svg" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" role="img" aria-label="${esc(M[m].k)}, ${rangeText()}">${svg}</svg>
+    <div class="hist-cross" id="hist-cross" hidden></div><div class="hist-tip" id="hist-tip" hidden></div>`;
+  if (paint("hist", holder, html)) histHover(story, m, t, from, to);
 }
 
-function hoverLine(story, t, from, to) {
-  const grid = $("#tl-grid"), cross = $("#cross"), label = $("#cross-time");
-  const plot = grid && $(".tl-plot", grid);
-  if (!grid || !plot) return;
-  const nearest = target => {
+// Hover the chart to read the value at one moment
+function histHover(story, m, t, from, to) {
+  const holder = $("#hist"), svg = $(".hist-svg", holder), cross = $("#hist-cross"), tip = $("#hist-tip");
+  if (!svg) return;
+  const series = story.series[m], reach = Math.max(3, (story.every[m] || 1) * 1.5) * 60000;
+  const clear = () => { S.hoverAt = null; cross.hidden = true; tip.hidden = true; };
+  const show = when => {
+    S.hoverAt = when;
+    const box = svg.getBoundingClientRect(), px = ((when - from) / (to - from)) * box.width;
     let lo = 0, hi = t.length - 1;
-    while (lo < hi) { const mid = (lo + hi) >> 1; if (t[mid] < target) lo = mid + 1; else hi = mid; }
-    return lo > 0 && Math.abs(t[lo - 1] - target) < Math.abs(t[lo] - target) ? lo - 1 : lo;
+    while (lo < hi) { const mid = (lo + hi) >> 1; if (t[mid] < when) lo = mid + 1; else hi = mid; }
+    let best = null;
+    for (let k = Math.max(0, lo - 400); k < Math.min(t.length, lo + 400); k++) {
+      if (series[k] != null && Math.abs(t[k] - when) <= reach && (best == null || Math.abs(t[k] - when) < Math.abs(t[best] - when))) best = k;
+    }
+    cross.hidden = false; tip.hidden = false;
+    cross.style.left = `${px}px`;                     // positioned from the script: the page's policy allows no inline styles
+    tip.style.left = `${Math.min(Math.max(px, 70), box.width - 70)}px`;
+    tip.textContent = best == null ? `no reading · ${clock(new Date(when).toISOString())}` : `${withUnit(m, series[best])} · ${clock(story.series.t[best])}`;
   };
-  const clear = () => { S.hoverAt = null; cross.hidden = true; $$(".tl-label .at", grid).forEach(a => { a.textContent = ""; }); };
-  grid.addEventListener("mouseleave", clear);
-  grid.addEventListener("mousemove", ev => {
-    const box = plot.getBoundingClientRect();
-    const px = ev.clientX - box.left;
+  svg.addEventListener("mouseleave", clear);
+  svg.addEventListener("mousemove", ev => {
+    const box = svg.getBoundingClientRect(), px = ev.clientX - box.left;
     if (px < 0 || px > box.width || !t.length) { clear(); return; }
     show(from + (px / box.width) * (to - from));
   });
   if (S.hoverAt != null && S.hoverAt >= from && S.hoverAt <= to) show(S.hoverAt);
-  function show(when) {
-    S.hoverAt = when;
-    const box = plot.getBoundingClientRect(), gridBox = grid.getBoundingClientRect();
-    cross.hidden = false;
-    cross.style.left = `${box.left - gridBox.left + ((when - from) / (to - from)) * box.width}px`;
-    label.textContent = new Date(when).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
-    const i = nearest(when);
-    for (const el of $$(".tl-label[data-m]", grid)) {
-      const m = el.dataset.m, series = story.series[m];
-      const reach = Math.max(3, (story.every[m] || 1) * 1.5) * 60000;
-      let best = null;
-      for (let k = Math.max(0, i - 400); k < Math.min(t.length, i + 400); k++) {
-        if (series[k] != null && Math.abs(t[k] - when) <= reach && (best == null || Math.abs(t[k] - when) < Math.abs(t[best] - when))) best = k;
-      }
-      const at = el.querySelector(".at");
-      if (best == null) { at.textContent = "no reading"; continue; }
-      const v = series[best];
-      at.textContent = m === "irregular_rhythm" ? (v ? "irregular" : "regular") : `${fmt(m, v)} at ${clock(story.series.t[best])}`;
-    }
-  }
+}
+
+// Patient history: what happened, newest first
+function eventsList(story) {
+  const when = story.hours > 24 ? dayClock : clock;
+  const items = story.events.slice(0, 60).map(e => `<li class="ev-${esc(e.kind)}"><time datetime="${esc(e.at)}">${esc(when(e.at))}</time><span class="d"></span><span>${esc(e.text)}</span></li>`).join("");
+  return items ? `<ul class="events">${items}</ul>` : '<p class="faint">Nothing to report in this period.</p>';
 }
 
 // ---------- Patients: everyone, grouped by state ----------
@@ -766,7 +780,7 @@ VIEWS.patients = async function patients() {
     const s = st(p), L = p.latest;
     const nums = ["spo2", "heart_rate", "systolic_bp"].filter(m => L[m]).slice(0, 2).map(m => {
       const t = tone(m, L[m].value, p.spo2_target);
-      return `<div><span class="k">${esc(M[m].k)}</span><span class="v ${t === "crit" ? "v-act-text" : t === "warn" ? "v-eye-text" : ""}">${esc(value(m, L))}<span class="faint small"> ${esc(M[m].u)}</span></span></div>`;
+      return `<div><span class="k">${esc(M[m].k)}</span><span class="pv ${t === "crit" ? "v-act-text" : t === "warn" ? "v-eye-text" : ""}">${esc(value(m, L))}<span class="faint small"> ${esc(M[m].u)}</span></span></div>`;
     }).join("");
     const why = p.alert ? p.alert.reason : p.state !== "Stable" ? p.why : "";
     return `<a class="pcard glass c-${s.cls}" href="#/patient/${encodeURIComponent(p.id)}" aria-label="${esc(p.name)}, ${esc(s.word)}">
@@ -832,7 +846,7 @@ function matrix(rows, columns) {
   return `<div class="matrix ${columns.length === 2 ? "two" : ""}"><div class="h">Reference ↓</div>${columns.map(c => `<div class="h">${esc(c)}</div>`).join("")}${cells}</div>`;
 }
 const bar = share => `<svg class="bar-svg" viewBox="0 0 100 8" preserveAspectRatio="none" aria-hidden="true"><rect width="100" height="8" fill="rgba(255,255,255,.07)"/>
-  <rect width="${Math.max(0, Math.min(100, share * 100)).toFixed(1)}" height="8" fill="#f4b6c4"/></svg>`;
+  <rect width="${Math.max(0, Math.min(100, share * 100)).toFixed(1)}" height="8" fill="#ff7a2e"/></svg>`;
 
 VIEWS.accuracy = async function accuracy(gen) {
   if (!S.accuracy) { const r = await api("/accuracy"); if (gen !== S.gen) return; S.accuracy = r; }
@@ -922,6 +936,14 @@ $("#limits-form").addEventListener("submit", async ev => {
 });
 document.addEventListener("keydown", ev => { if (ev.key === "Escape" && !$("#limits-modal").hidden && $("#emergency").hidden) closeLimits(); });
 
+// The history line draws itself when the section opens or the measurement changes (not on every refresh)
+function drawIn() {
+  const h = $("#hist");
+  if (!h) return;
+  h.classList.remove("drawing"); void h.offsetWidth; h.classList.add("drawing");
+  clearTimeout(drawIn.timer); drawIn.timer = setTimeout(() => h.classList.remove("drawing"), 1800);
+}
+
 // ---------- clicks (one listener for the whole page) ----------
 document.addEventListener("click", async ev => {
   if (ev.target.closest("[data-close-limits]")) { closeLimits(); return; }
@@ -935,9 +957,20 @@ document.addEventListener("click", async ev => {
   }
   const hours = ev.target.closest("[data-hours]");
   if (hours) { S.hours = Number(hours.dataset.hours); S.hoverAt = null; refreshNow(); return; }
-  const detail = ev.target.closest("[data-detail]");
-  if (detail) { S.detailTab = detail.dataset.detail; S.painted.details = null; renderWorkspace(); return; }
-  if (ev.target.closest("[data-showall]")) { S.showAll = !S.showAll; S.painted.timeline = null; S.painted.tools = null; renderWorkspace(); return; }
+  const folder = ev.target.closest("[data-fold]");
+  if (folder) {
+    const key = folder.dataset.fold, open = !S.folds[key];
+    S.folds[key] = open;
+    $(`#fold-${key}`).classList.toggle("open", open); folder.setAttribute("aria-expanded", String(open));
+    if (open && key === "history") drawIn();
+    return;
+  }
+  const metric = ev.target.closest("[data-metric]");
+  if (metric) {
+    S.metric = metric.dataset.metric; S.hoverAt = null;
+    S.painted.hist = S.painted.tools = S.painted["sum-history"] = null;
+    renderWorkspace(); drawIn(); return;
+  }
   const filter = ev.target.closest("[data-alerts]");
   if (filter) { S.alertsFilter = filter.dataset.alerts; refreshNow(); return; }
   const set = ev.target.closest("[data-set]");
@@ -947,7 +980,7 @@ document.addEventListener("change", ev => {
   if (ev.target.id === "log-filter") { S.logFilter = ev.target.value; S.painted.log = null; ev.target.blur(); refreshNow(); }
 });
 
-fillIcons();
+fillIcons(); fillLogos();
 (function start() {
   if (!S.token) { $("#login").hidden = false; return; }
   showApp();

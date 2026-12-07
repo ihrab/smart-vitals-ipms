@@ -5,16 +5,17 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Smart Vitals · Doctor's portal</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Manrope:wght@300;400;500;600;700&amp;display=swap">
-<link rel="stylesheet" href="app.css?v=20261207d">
-<script src="app.js?v=20261207d" defer></script>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@300..700&amp;family=Instrument+Serif:ital@0;1&amp;display=swap">
+<link rel="stylesheet" href="app.css?v=20261208d">
+<script src="app.js?v=20261208d" defer></script>
 </head>
 <body>
+<div class="bg" aria-hidden="true"><div class="bg-glow"></div><div class="bg-grid"></div></div>
 
 <div id="login" class="login" hidden>
   <form id="login-form" class="login-card glass" autocomplete="on">
-    <div class="brand-row"><span class="logo" data-icon="pulse"></span>
-      <div><div class="brand">SMART VITALS</div><div class="brand-sub">Intelligent Patient Monitoring System</div></div></div>
+    <div class="brand-row"><span class="mark" data-logo></span>
+      <div><div class="brand">Smart <em>Vitals</em></div><div class="brand-sub">Patient monitoring</div></div></div>
     <p class="muted small">MedLink Community Health Trust · clinicians only</p>
     <label for="username">Username</label>
     <input id="username" name="username" autocomplete="username" required placeholder="community1">
@@ -27,22 +28,22 @@
 </div>
 
 <div id="app" hidden>
-  <header class="top">
-    <a class="brand-row" href="#/" aria-label="Smart Vitals, overview"><span class="logo" data-icon="pulse"></span>
-      <span><span class="brand">SMART VITALS</span><span class="brand-sub">Intelligent Patient Monitoring System</span></span></a>
-    <nav class="tabs" aria-label="Main">
-      <a href="#/" data-nav="overview"><span data-icon="overview"></span><span class="tab-label">Overview</span></a>
-      <a href="#/patients" data-nav="patients"><span data-icon="patients"></span><span class="tab-label">Patients</span></a>
-      <a href="#/alerts" data-nav="alerts"><span data-icon="bell"></span><span class="tab-label">Alerts</span><span id="alert-count" class="count" hidden></span></a>
+  <!-- the menu: icons only, it slides open when the pointer (or keyboard focus) arrives -->
+  <aside class="rail" aria-label="Menu">
+    <a class="rail-brand" href="#/" aria-label="Smart Vitals, overview"><span class="mark" data-logo></span>
+      <span class="word"><b>Smart <em>Vitals</em></b><span>Patient monitoring</span></span></a>
+    <nav class="rail-nav" aria-label="Main">
+      <a class="nav" href="#/" data-nav="overview" aria-label="Overview"><span data-icon="overview"></span><span class="lbl">Overview</span></a>
+      <a class="nav" href="#/patients" data-nav="patients" aria-label="Patients"><span data-icon="patients"></span><span class="lbl">Patients</span></a>
+      <a class="nav" href="#/alerts" data-nav="alerts" aria-label="Alerts"><span data-icon="bell"></span><span id="alert-count" class="badge" hidden></span><span class="lbl">Alerts</span></a>
     </nav>
-    <div class="top-right">
-      <span id="live" class="live" aria-live="polite"><span class="dot"></span><span id="live-text">Connecting…</span></span>
-      <button id="demo" class="demo-switch" type="button" role="switch" aria-checked="false" hidden
-              title="Demo mode: two of your patients deteriorate a few minutes apart, so the alerts can be shown"><span class="track"><span class="knob"></span></span><span class="demo-label">Demo</span></button>
-      <span id="who" class="who"></span>
-      <button id="logout" class="icon-btn" type="button" aria-label="Log out"><span data-icon="logout"></span><span class="tab-label">Log out</span></button>
-    </div>
-  </header>
+    <div class="grow"></div>
+    <button id="demo" class="nav demo" type="button" role="switch" aria-checked="false" aria-label="Demo mode" hidden
+            title="Demo mode: two of your patients deteriorate a few minutes apart, so the alerts can be shown"><span data-icon="play"></span><span class="lbl demo-label">Demo mode</span><span class="switch" aria-hidden="true"></span></button>
+    <button id="logout" class="nav" type="button" aria-label="Log out"><span data-icon="logout"></span><span class="lbl">Log out</span></button>
+    <div class="me"><span class="av" id="me-initials"></span>
+      <span class="lbl"><span id="who" class="who"></span><span id="live" class="live" aria-live="polite"><span class="dot"></span><span id="live-text">Connecting…</span></span></span></div>
+  </aside>
   <div id="em-bar" class="em-bar" aria-label="Alert waiting to be acknowledged" hidden></div>
   <div id="toast" class="toast" role="status" hidden></div>
   <div id="offline" class="offline" role="status" hidden>Connection to the server lost. Showing the last data received; retrying…</div>
