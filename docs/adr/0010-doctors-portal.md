@@ -81,3 +81,28 @@ limit (oxygen below 150%) was refused with a plain message, and the phone layout
   activity log with who and when, the overlay shows the key values so the decision is informed, the patient opens
   straight after, and the reminder an hour later still applies.
 - The tone depends on the browser and the device volume; it supports, never replaces, the escalation on the server.
+
+## Update, 7 December 2026: demo switch and a calmer Overview
+**Context.** For the live presentation the client asked for a switch that makes alerts appear on demand, instead of
+waiting about 15 minutes for the scripted emergency, and for fewer controls on the Overview.
+
+**Decision.**
+- **Demo switch** in the top bar, shown only when the API runs with `DEMO_CONTROLS=1` (set in `docker-compose.yml`;
+  without it the endpoints answer `404` and the switch is hidden). Switched on, the API names two of the clinician's
+  patients with no alert in the last 90 minutes (a COPD patient first). The simulator reads that once a minute
+  (`GET /demo/state`, with a phone's key) and makes those patients' simulated bodies deteriorate, two minutes apart.
+  Their readings then take the normal path (phone, `/ingest`, kit score or limits, alert), so **no alert is written
+  by hand**: the demo shows the real system working. Switched off, the patients recover; an alert already raised
+  still has to be acknowledged. Every switch is in the audit log.
+- Why 90 minutes: a patient alerted recently is in an episode (ADR 4), so their new readings would only join it and
+  no new alert would pop up. Choosing other patients keeps a second run (rehearsal, then the real thing) working.
+- **Overview:** the bell is gone (the open-alert count is on the Alerts tab) and the three detail boxes are one box
+  with three tabs (What happened, Why this status, Personal limits).
+
+**Evidence.** `tests/test_demo.py` (4 tests): off unless enabled, picks two of my patients COPD first and is
+audited, skips a recently alerted patient, the simulator applies a switch once and recovers when it is turned off.
+In the browser on 7 Dec 2026: switched on at 12:29, Patient C's alert (SpO2 84 below limit 88) popped up at 12:31,
+Patient A's (heart rate 138) at 12:33 as "Alert 1 of 2", both acknowledged and listed under Acknowledged.
+
+**Consequences.** A demo control is an extra way to change what the system shows, so it is off by default, needs a
+logged-in clinician, is audited, and is a line to delete before any real deployment (threat model).

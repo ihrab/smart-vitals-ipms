@@ -19,7 +19,7 @@ const VIEWS = {};
 const S = { token: sessionStorage.getItem("sv-token"), name: sessionStorage.getItem("sv-name"),
             route: null, timer: null, gen: 0, painted: {}, ov: null, selected: null, story: null, storyKey: null, storyAt: 0,
             hours: 24, showAll: false, alertsFilter: "open", logFilter: "", accuracySet: null, logAt: 0, accuracy: null,
-            emId: null, hoverAt: null };
+            emId: null, hoverAt: null, detailTab: "events" };
 
 // ---------- small helpers ----------
 const $ = (sel, root = document) => root.querySelector(sel);
@@ -205,6 +205,7 @@ document.addEventListener("keydown", () => Sound.unlock(), true);
 function showApp() {
   $("#login").hidden = true; $("#app").hidden = false;
   $("#who").textContent = S.name || "";
+  loadDemo();
   go();
 }
 function logout(message) {
@@ -275,13 +276,12 @@ async function tick(gen) {
 function refreshNow() { clearTimeout(S.timer); S.gen++; tick(S.gen); }
 window.addEventListener("hashchange", go);
 
-// Every screen: the overview feeds the alert bell, the live indicator and the emergency overlay
+// Every screen: the overview feeds the alert count, the live indicator and the emergency overlay
 async function refreshOverview() {
   S.ov = await api("/overview");
   const open = S.ov.patients.filter(p => p.alert).length;
   $("#alert-count").hidden = !open; $("#alert-count").textContent = open;
-  $("#bell").classList.toggle("on", open > 0);
-  $("#bell").setAttribute("aria-label", open ? `${open} open alert${open === 1 ? "" : "s"}` : "No open alerts");
+  $("#alert-count").setAttribute("aria-label", `${open} open alert${open === 1 ? "" : "s"}`);
   const latest = S.ov.patients.map(p => p.last_reading).filter(Boolean).sort().pop();
   const on = latest && Date.now() - ms(latest) < 12 * 60000;
   $("#live").classList.toggle("on", !!on);
@@ -307,6 +307,37 @@ window.addEventListener("resize", () => {
   resizeTimer = setTimeout(() => {
     if (S.route?.view === "overview" && S.story) { S.painted.timeline = null; S.painted.selector = null; drawTimeline(S.story); renderSide(); }
   }, 150);
+});
+
+// ---------- the demo switch (shown only when the server has demo controls, DEMO_CONTROLS=1) ----------
+function showDemo(d) {
+  const b = $("#demo");
+  b.hidden = !d.enabled;
+  b.setAttribute("aria-checked", String(!!d.on));
+  b.classList.toggle("on", !!d.on);
+  $(".demo-label", b).textContent = d.on ? "Demo on" : "Demo";
+}
+async function loadDemo() {
+  try { showDemo(await api("/demo")); } catch { $("#demo").hidden = true; }
+}
+function toast(text) {
+  const t = $("#toast");
+  t.textContent = text; t.hidden = false;
+  clearTimeout(toast.timer); toast.timer = setTimeout(() => { t.hidden = true; }, 8000);
+}
+$("#demo").addEventListener("click", async () => {
+  const b = $("#demo"), on = b.getAttribute("aria-checked") !== "true";
+  b.disabled = true;
+  try {
+    const d = await api("/demo", { method: "POST", body: JSON.stringify({ on }) });
+    showDemo(d);
+    const name = id => S.ov?.patients.find(p => p.id === id)?.name || id;
+    const who = d.patients.map(([id]) => name(id));
+    toast(on ? `Demo on: ${who.join(", then ")} will deteriorate over the next few minutes. Their alerts arrive like real ones.`
+             : "Demo off: the demo patients recover. An alert that was already raised still needs acknowledging.");
+  } catch (e) {
+    toast(e.status === 409 && e.body?.detail ? e.body.detail : "The demo switch did not respond: please try again.");
+  } finally { b.disabled = false; }
 });
 
 // ---------- the emergency overlay (Act now) ----------
@@ -391,7 +422,7 @@ VIEWS.overview = async function overview(gen) {
           <div id="timeline"><div class="skeleton"></div></div>
           <div class="legend"><span><i class="line"></i>reading</span><span><i class="limit"></i>personal limit</span><span><i class="usual"></i>usual for this patient</span>
             <span><i class="band"></i>normal range</span><span>a break in a line = no readings</span><span>hover to read the values at one moment</span></div></section>
-        <div class="details" id="ws-details"></div></section>
+        <div id="ws-details"></div></section>
       <aside class="side" aria-label="Patients and monitoring kit"><section class="glass panel" id="selector"></section><section class="glass panel" id="kit"></section></aside></div>`;
   }
   renderSide();
@@ -511,19 +542,30 @@ const LIMIT_FIELDS = [["spo2_low", "Oxygen below", "%"], ["hr_low", "Heart rate 
   ["sbp_low", "Systolic BP below", "mmHg"], ["sbp_high", "Systolic BP above", "mmHg"], ["temp_high", "Temperature above", "°C"],
   ["glucose_low", "Glucose below", "mg/dL"], ["glucose_high", "Glucose above", "mg/dL"]];
 
+const DETAIL_TABS = [["events", "What happened"], ["why", "Why this status"], ["limits", "Personal limits"]];
+
+// One panel, three tabs: what happened, why the status is what it is, and the patient's own limits
 function detailPanels(p, story) {
   const sc = story.score, L = p.latest;
-  const parts = sc.parts.map(x => `<div class="kv"><span>${esc(x.name)} ${esc(value(x.measure, L) ?? x.value)}</span><span class="pts p${x.points}">+${x.points}</span></div>`).join("");
-  const scoreNote = sc.threshold ? `Alerts when the score is ${sc.threshold} or more on 2 readings in a row, or a reading crosses a personal limit.` :
-                    "Bedside monitor: every reading is judged on all vital signs; the points show which ones drive it.";
-  const events = story.events.slice(0, 40).map(e => `<li class="ev-${esc(e.kind)}"><time datetime="${esc(e.at)}">${clock(e.at)}</time><span>${esc(e.text)}</span></li>`).join("");
-  const set = LIMIT_FIELDS.filter(([k]) => story.limits[k] != null)
-    .map(([k, t, u]) => `<div class="kv"><span>${esc(t)}</span><span>${esc(story.limits[k])} ${esc(u)}</span></div>`).join("");
-  return `<section class="glass panel"><h2 class="panel-title"><span>Why this status</span><span>score ${sc.total ?? "–"}</span></h2>${parts || '<p class="faint">No fresh readings.</p>'}
-      <p class="note">${esc(scoreNote)} Breathing, skin temperature and rhythm are shown, not scored.</p></section>
-    <section class="glass panel"><h2 class="panel-title">What happened</h2>${events ? `<ul class="events">${events}</ul>` : '<p class="faint">Nothing to report in this period.</p>'}</section>
-    <section class="glass panel"><h2 class="panel-title">Personal alert limits</h2>${set || '<p class="faint">No personal limits set.</p>'}
-      <p class="note">Only this patient's own clinician can change them, with a reason. Impossible values are refused.</p></section>`;
+  const tab = DETAIL_TABS.some(([k]) => k === S.detailTab) ? S.detailTab : "events";
+  let body;
+  if (tab === "why") {
+    const parts = sc.parts.map(x => `<div class="kv"><span>${esc(x.name)} ${esc(value(x.measure, L) ?? x.value)}</span><span class="pts p${x.points}">+${x.points}</span></div>`).join("");
+    const note = sc.threshold ? `Alerts when the score is ${sc.threshold} or more on 2 readings in a row, or a reading crosses a personal limit.` :
+                 "Bedside monitor: every reading is judged on all vital signs; the points show which ones drive it.";
+    body = `<div class="kv"><span><b>Early-warning score</b></span><span><b>${sc.total ?? "–"}</b></span></div>${parts || '<p class="faint">No fresh readings.</p>'}
+      <p class="note">${esc(note)} Breathing, skin temperature and rhythm are shown, not scored.</p>`;
+  } else if (tab === "limits") {
+    const set = LIMIT_FIELDS.filter(([k]) => story.limits[k] != null)
+      .map(([k, t, u]) => `<div class="kv"><span>${esc(t)}</span><span>${esc(story.limits[k])} ${esc(u)}</span></div>`).join("");
+    body = `${set || '<p class="faint">No personal limits set.</p>'}
+      <p class="note">Only this patient's own clinician can change them, with a reason. Impossible values are refused.</p>`;
+  } else {
+    const events = story.events.slice(0, 40).map(e => `<li class="ev-${esc(e.kind)}"><time datetime="${esc(e.at)}">${clock(e.at)}</time><span>${esc(e.text)}</span></li>`).join("");
+    body = events ? `<ul class="events">${events}</ul>` : '<p class="faint">Nothing to report in this period.</p>';
+  }
+  return `<section class="glass panel" aria-label="Details"><div class="detail-tabs seg" role="group" aria-label="Details">${DETAIL_TABS.map(([k, t]) =>
+      `<button type="button" data-detail="${k}" aria-pressed="${k === tab}">${t}</button>`).join("")}</div>${body}</section>`;
 }
 
 function renderWorkspace() {
@@ -856,6 +898,8 @@ document.addEventListener("click", async ev => {
   }
   const hours = ev.target.closest("[data-hours]");
   if (hours) { S.hours = Number(hours.dataset.hours); S.hoverAt = null; refreshNow(); return; }
+  const detail = ev.target.closest("[data-detail]");
+  if (detail) { S.detailTab = detail.dataset.detail; S.painted.details = null; renderWorkspace(); return; }
   if (ev.target.closest("[data-showall]")) { S.showAll = !S.showAll; S.painted.timeline = null; S.painted.tools = null; renderWorkspace(); return; }
   const filter = ev.target.closest("[data-alerts]");
   if (filter) { S.alertsFilter = filter.dataset.alerts; refreshNow(); return; }

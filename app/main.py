@@ -350,6 +350,63 @@ def accuracy(me=Depends(clinician)):
     return json.loads((ROOT / "models" / "test_results.json").read_text())
 
 
+# ---------- demo switch (for presenting the prototype; off unless DEMO_CONTROLS=1) ----------
+DEMO_CONTROLS = os.environ.get("DEMO_CONTROLS") == "1"
+DEMO_QUIET = timedelta(minutes=90)     # a patient alerted this recently is skipped: their readings would join that episode
+
+
+class DemoSwitch(BaseModel):
+    on: bool
+
+
+def demo_state():
+    row = con.execute("SELECT * FROM demo WHERE id = 1").fetchone()
+    if row is None:
+        return {"on": False, "since": None, "patients": []}
+    return {"on": bool(row["active"]), "since": row["since"], "patients": json.loads(row["patients"] or "[]")}
+
+
+def demo_patients(me, now):
+    """Two of my patients with no alert in the last 90 minutes, a COPD patient first. Their simulated bodies
+    deteriorate and the readings take the real path (phone, /ingest, alerting), so nothing is written by hand."""
+    recent = {r["patient_id"] for r in con.execute(
+        "SELECT patient_id FROM alerts WHERE COALESCE(last_reading_at, measured_at) >= ?", ((now - DEMO_QUIET).isoformat(),))}
+    mine = [dict(r) for r in con.execute("SELECT * FROM patients WHERE clinician_id = ? ORDER BY id", (me["id"],))
+            if r["id"] not in recent]
+    mine.sort(key=lambda p: ("copd" not in (p["conditions"] or ""), p["id"]))
+    return [[p["id"], "copd exacerbation" if "copd" in (p["conditions"] or "") else "sepsis-like"] for p in mine[:2]]
+
+
+@app.get("/demo")
+def get_demo(me=Depends(clinician)):
+    return {"enabled": DEMO_CONTROLS, **(demo_state() if DEMO_CONTROLS else {"on": False, "since": None, "patients": []})}
+
+
+@app.post("/demo")
+def set_demo(switch: DemoSwitch, me=Depends(clinician)):
+    if not DEMO_CONTROLS:
+        raise HTTPException(404, "demo controls are switched off")
+    now = datetime.now(timezone.utc)
+    patients = demo_patients(me, now) if switch.on else []
+    if switch.on and not patients:
+        raise HTTPException(409, "every one of your patients had an alert in the last 90 minutes: try again later")
+    con.execute("INSERT INTO demo (id, active, since, patients, changed_by) VALUES (1, ?, ?, ?, ?) "
+                "ON CONFLICT(id) DO UPDATE SET active = excluded.active, since = excluded.since, "
+                "patients = excluded.patients, changed_by = excluded.changed_by",
+                (int(switch.on), now.isoformat(), json.dumps(patients), me["id"]))
+    monitor.audit(con, "demo mode on" if switch.on else "demo mode off", me["id"],
+                  detail=", ".join(pid for pid, _ in patients)); con.commit()
+    return {"enabled": True, **demo_state()}
+
+
+@app.get("/demo/state")
+def demo_for_simulator(device=Depends(gateway)):
+    """What the patient simulator should play out. Needs a phone's key; a real deployment has no demo controls."""
+    if not DEMO_CONTROLS:
+        raise HTTPException(404, "demo controls are switched off")
+    return demo_state()
+
+
 @app.get("/", include_in_schema=False)
 def home():
     return RedirectResponse("/portal/")

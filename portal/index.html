@@ -6,8 +6,8 @@
 <title>Smart Vitals · Doctor's portal</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Manrope:wght@300;400;500;600;700&amp;display=swap">
-<link rel="stylesheet" href="app.css?v=20261202">
-<script src="app.js?v=20261202" defer></script>
+<link rel="stylesheet" href="app.css?v=20261207">
+<script src="app.js?v=20261207" defer></script>
 </head>
 <body>
 <div class="ambient" aria-hidden="true"></div>
@@ -34,17 +34,19 @@
     <nav class="tabs" aria-label="Main">
       <a href="#/" data-nav="overview"><span data-icon="overview"></span><span class="tab-label">Overview</span></a>
       <a href="#/patients" data-nav="patients"><span data-icon="patients"></span><span class="tab-label">Patients</span></a>
-      <a href="#/alerts" data-nav="alerts"><span data-icon="bell"></span><span class="tab-label">Alerts</span></a>
+      <a href="#/alerts" data-nav="alerts"><span data-icon="bell"></span><span class="tab-label">Alerts</span><span id="alert-count" class="count" hidden></span></a>
       <a href="#/accuracy" data-nav="accuracy"><span data-icon="target"></span><span class="tab-label">Accuracy</span></a>
       <a href="#/log" data-nav="log"><span data-icon="log"></span><span class="tab-label">Activity log</span></a>
     </nav>
     <div class="top-right">
       <span id="live" class="live" aria-live="polite"><span class="dot"></span><span id="live-text">Connecting…</span></span>
-      <a id="bell" class="bell" href="#/alerts" aria-label="Open alerts"><span data-icon="bell"></span><span id="alert-count" class="count" hidden></span></a>
+      <button id="demo" class="demo-switch" type="button" role="switch" aria-checked="false" hidden
+              title="Demo mode: two of your patients deteriorate a few minutes apart, so the alerts can be shown"><span class="track"><span class="knob"></span></span><span class="demo-label">Demo</span></button>
       <span id="who" class="who"></span>
       <button id="logout" class="icon-btn" type="button" aria-label="Log out"><span data-icon="logout"></span><span class="tab-label">Log out</span></button>
     </div>
   </header>
+  <div id="toast" class="toast" role="status" hidden></div>
   <div id="offline" class="offline" role="status" hidden>Connection to the server lost. Showing the last data received; retrying…</div>
   <main id="view" tabindex="-1"></main>
 </div>

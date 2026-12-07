@@ -4,6 +4,10 @@
     python -m simulator.run --demo               # ... and P003's scripted emergency starts 2 minutes into live
     python -m simulator.run --hours 6 --no-live  # history only
 
+In live mode it also follows the portal's Demo switch (when the API has DEMO_CONTROLS=1): switched on, two of
+the clinician's patients deteriorate two minutes apart and their readings take the normal path to an alert;
+switched off, they recover.
+
 One clock: every reading describes the real minute it is stamped with, so "every minute" on the dashboard
 really is every minute and a patient's day (asleep, at work, watch charging) matches the time of day.
 Every reading's ID is the patient plus that minute (P003-202611171432), in history and live alike, so the
@@ -94,16 +98,58 @@ def schedule_demo(people, start):
     return start + timedelta(minutes=7), start + timedelta(minutes=10)
 
 
+DEMO_GAP = timedelta(minutes=2)           # the second demo emergency starts this long after the first
+
+
+def apply_demo(people, state, applied, now):
+    """The portal's demo switch: when it is turned on, the chosen patients' bodies deteriorate (one after another);
+    when it is turned off, they recover. Returns the switch moment now played out, so it is applied once."""
+    key = state.get("since") if state.get("on") else None
+    if key == applied:
+        return applied
+    for p in people:                                           # end whatever an earlier switch-on started
+        p.episodes = [(s, min(e, now), *rest) if rest[-1:] == ["demo"] else (s, e, *rest)
+                      for s, e, *rest in p.episodes]
+    if key:
+        start = datetime.fromisoformat(key).replace(second=0, microsecond=0) - timedelta(minutes=1)
+        by_id = {p.pid: p for p in people}
+        for i, (pid, kind) in enumerate(state.get("patients", [])):
+            p = by_id.get(pid)
+            if p is None:
+                continue
+            begin = start + i * DEMO_GAP
+            p.episodes.append((begin, begin + timedelta(hours=1), kind, timedelta(minutes=1), "demo"))
+            p.recheck_until = begin + timedelta(minutes=30)    # the watch re-checks oxygen every minute while unwell
+        print(f"  DEMO on: {', '.join(f'{pid} ({kind})' for pid, kind in state.get('patients', []))}")
+    else:
+        print("  DEMO off: demo patients recover")
+    return key
+
+
+def demo_state():
+    """Ask the API whether the demo switch is on: {} when the API has no demo controls (404),
+    None when the API cannot be reached (then nothing changes: a dropped connection must not end a demo)."""
+    try:
+        r = requests.get(f"{API}/demo/state", timeout=5,
+                         headers={"X-Device-Id": "P001", "X-Device-Key": device_key(KEY, "P001")})
+        return r.json() if r.status_code == 200 else {}
+    except (requests.RequestException, ValueError):
+        return None
+
+
 def live(people, gateways, demo, ticks):
     """One reading per patient per real minute, stamped with that minute (the same ID scheme as history)."""
     no_signal = schedule_demo(people, this_minute() + timedelta(minutes=demo)) if demo is not None else None
-    tick, last = 0, None
+    tick, last, applied = 0, None, None
     while ticks is None or tick < ticks:
         now = this_minute()
         if now == last:                                        # wait for the next minute
             time.sleep(max(1.0, 60 - datetime.now(timezone.utc).second))
             continue
         last, tick = now, tick + 1
+        state = demo_state()
+        if state is not None:
+            applied = apply_demo(people, state, applied, now)
         for p in people:
             gw = gateways[p.pid]
             if no_signal and p.pid == "P003":

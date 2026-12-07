@@ -85,6 +85,13 @@ CREATE TABLE IF NOT EXISTS audit (
     patient_id   TEXT,
     detail       TEXT
 );
+CREATE TABLE IF NOT EXISTS demo (            -- the presentation's demo switch (one row; only used with DEMO_CONTROLS=1)
+    id         INTEGER PRIMARY KEY CHECK (id = 1),
+    active     INTEGER NOT NULL DEFAULT 0,
+    since      TEXT,
+    patients   TEXT,                         -- JSON: [[patient_id, episode kind], ...] for the simulator to play out
+    changed_by INTEGER
+);
 """
 
 

@@ -38,9 +38,11 @@ TB4 (data leaving MedLink, e.g. research exports) does not exist in the prototyp
 | TB3 model file | **T**ampering: a swapped or changed model | SHA-256 fingerprint in the model card, checked **before** loading; any change stops the API (`test_a_swapped_or_changed_model_file_is_refused`) | The fingerprint sits next to the file: an attacker with write access to both could change both (sign it in a deployment) |
 | api, database | **I**nformation disclosure: stolen database | Passwords only as hashes; pseudonymous IDs and letter labels, no names; no addresses or dates of birth; location only with Critical alerts | Not encrypted at rest |
 | api | **D**enial of service: a flood of readings or log-ins | Batching on the phone; contract rejects malformed readings early | No rate limiting or API gateway |
+| api | **T**ampering with what clinicians see: the demo switch makes patients deteriorate | Off unless `DEMO_CONTROLS=1`; needs a logged-in clinician; only names that clinician's own patients; every switch audited; the alerts still come from readings through the normal path (`tests/test_demo.py`) | It is on in the presentation's `docker-compose.yml`: delete that line before any real use |
 | Repository | **I**nformation disclosure: secrets in Git | `.env`, raw data and the database are git-ignored; nothing secret in `docker-compose.yml` | Compose secrets (`/run/secrets`) would be tidier than environment variables |
 
 ## What I would fix first
 1. **MFA (TOTP) for clinicians**: it turns a guessed password into a failed log-in without the lockout denial of service.
 2. **HTTPS everywhere** and signed model files in a deployment.
 3. **Rate limiting** at an API gateway.
+4. **Remove the demo controls** (`DEMO_CONTROLS`) from any real deployment.

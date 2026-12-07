@@ -65,6 +65,8 @@ patients; anything else is `403` and is written to the audit log (R5).
 | `GET /patients/{id}/thresholds` | this patient's own limits (R10) |
 | `PUT /patients/{id}/thresholds` | change them: **`reason` is required**; an impossible limit is refused |
 | `GET /audit` | the audit log of my own actions |
+| `GET /demo`, `POST /demo {"on": true}` | the portal's **Demo switch** for presenting the prototype: only when the API runs with `DEMO_CONTROLS=1` (else `404`). Switched on, two of my patients with no alert in the last 90 minutes (a COPD patient first) are named for the simulator; switching is audited |
+| `GET /demo/state` (phone key) | what the simulator should play out; never used by a real phone |
 
 `PUT /patients/{id}/thresholds` refuses (`422`, with every problem listed):
 - no reason (the reason goes in the audit log with the change),
