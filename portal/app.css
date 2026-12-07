@@ -375,7 +375,6 @@ select.filter option { background: var(--rock); }
   .ov { grid-template-columns: minmax(0, 1fr) 260px; gap: 16px; }
   main { padding: 22px 18px 48px; }
 }
-@media (max-width: 1180px) { .top .brand { display: none; } }
 @media (max-width: 900px) {
   .tabs .tab-label { display: none; }
   .tabs a { padding: 0 14px; }

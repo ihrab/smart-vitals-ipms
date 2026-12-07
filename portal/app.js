@@ -3,8 +3,8 @@
  *  #/ and #/patient/P003   Overview: one patient's live workspace (opens on the patient who most needs attention)
  *  #/patients              every patient, grouped by state
  *  #/alerts                open, acknowledged and all alerts, with Acknowledge
- *  #/accuracy              measured results on real, unseen patients
- *  #/log                   my audit trail
+ *  #/accuracy              measured results on real, unseen patients   (not in the menu: open by address)
+ *  #/log                   my audit trail                               (not in the menu: open by address)
  *
  * On every screen the page asks the server for the overview every 5 seconds. A new "Act now" alert opens the
  * centre-screen emergency overlay with a repeating tone until it is acknowledged; each alert is one episode on the

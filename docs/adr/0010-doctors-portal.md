@@ -98,6 +98,8 @@ waiting about 15 minutes for the scripted emergency, and for fewer controls on t
   no new alert would pop up. Choosing other patients keeps a second run (rehearsal, then the real thing) working.
 - **Overview:** the bell is gone (the open-alert count is on the Alerts tab) and the three detail boxes are one box
   with three tabs (What happened, Why this status, Personal limits).
+- **Menu:** three tabs (Overview, Patients, Alerts). Accuracy and Activity log are off the menu at the client's request,
+  but still open by address (`#/accuracy`, `#/log`); the audit log is recorded exactly as before.
 
 **Evidence.** `tests/test_demo.py` (4 tests): off unless enabled, picks two of my patients COPD first and is
 audited, skips a recently alerted patient, the simulator applies a switch once and recovers when it is turned off.

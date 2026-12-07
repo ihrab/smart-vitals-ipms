@@ -28,7 +28,7 @@ Work through the list in order and tick each box as you go.
 | `src/` | Code you reuse, as functions (cleaning, features) | |
 | `app/` | Your API: receives readings, classifies them, stores them, raises alerts (from Week 8) | R4, R5, R6, R11 |
 | `edge/` | The patient's phone: checks, buffers with no signal, urgent alarm, batching | R9, R11 |
-| `portal/` | The doctor's portal (its own container): patient workspace, centre-screen emergency alert with tone, patients, alerts, accuracy, audit | R5, R8, R10 |
+| `portal/` | The doctor's portal (its own container): Overview, Patients and Alerts in the menu, centre-screen emergency alert with tone, demo switch; Accuracy and Activity log pages open by address (`#/accuracy`, `#/log`) | R5, R8, R10 |
 | `experiments/` | Measured comparisons: edge vs cloud, watch kits, trust scorecard, carbon | Outputs 1, 3 and 4 |
 | `models/` | Saved models and their description files | R3 |
 | `tests/` | Automatic tests. Run them with `pytest` | Output 4 |
