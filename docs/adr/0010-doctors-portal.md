@@ -108,3 +108,18 @@ Patient A's (heart rate 138) at 12:33 as "Alert 1 of 2", both acknowledged and l
 
 **Consequences.** A demo control is an extra way to change what the system shows, so it is off by default, needs a
 logged-in clinician, is audited, and is a line to delete before any real deployment (threat model).
+
+## Update, 7 December 2026 (later): a smaller pop-up that can wait while you look
+**Context.** In use the client found the full-screen red overlay too forceful: it blocked everything until
+Acknowledge was clicked. This was the risk noted above ("acknowledge to silence it").
+
+**Decision.** The pop-up is a compact card with no red full screen, and two buttons: **Acknowledge alert** and
+**View patient first**. The second (or Escape) is not a dismissal: it opens the patient and keeps the alert as a red bar
+under the menu on every page (patient, reason, countdown, Open patient, Acknowledge), with the tone slowed to one
+reminder every 20 seconds. A newer alert still pops up. Only acknowledging removes the alert. The countdown's text is
+filled in by a one-second timer, so the 5-second refresh no longer redraws the bar or the status panel under the
+pointer (found in testing: a click could land on a button that had just been replaced).
+
+**Evidence.** In the browser on 7 Dec 2026 with the demo switch: Patient C's pop-up at 19:46, "View patient first"
+opened Patient C with the red bar, Patient A's alert still popped up at 19:47, A acknowledged from the pop-up and
+C from the bar after 20 seconds of refreshes; no open alerts left, both patients Keep an eye.

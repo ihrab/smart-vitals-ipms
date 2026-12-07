@@ -6,11 +6,10 @@
 <title>Smart Vitals · Doctor's portal</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Manrope:wght@300;400;500;600;700&amp;display=swap">
-<link rel="stylesheet" href="app.css?v=20261207b">
-<script src="app.js?v=20261207b" defer></script>
+<link rel="stylesheet" href="app.css?v=20261207d">
+<script src="app.js?v=20261207d" defer></script>
 </head>
 <body>
-<div class="ambient" aria-hidden="true"></div>
 
 <div id="login" class="login" hidden>
   <form id="login-form" class="login-card glass" autocomplete="on">
@@ -44,6 +43,7 @@
       <button id="logout" class="icon-btn" type="button" aria-label="Log out"><span data-icon="logout"></span><span class="tab-label">Log out</span></button>
     </div>
   </header>
+  <div id="em-bar" class="em-bar" aria-label="Alert waiting to be acknowledged" hidden></div>
   <div id="toast" class="toast" role="status" hidden></div>
   <div id="offline" class="offline" role="status" hidden>Connection to the server lost. Showing the last data received; retrying…</div>
   <main id="view" tabindex="-1"></main>
@@ -70,7 +70,8 @@
     <div class="em-icon" data-icon="alert"></div>
     <div id="em-body"></div>
     <p id="em-sound" class="em-sound" hidden><span data-icon="mute"></span> The browser blocked the alert sound. Click anywhere on this message to turn it on.</p>
-    <button id="em-ack" class="btn primary em-ack" type="button">Acknowledge alert</button>
+    <div class="em-actions"><button id="em-view" class="btn" type="button">View patient first</button>
+      <button id="em-ack" class="btn primary" type="button">Acknowledge alert</button></div>
   </section>
 </div>
 </body>

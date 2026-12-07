@@ -19,7 +19,7 @@ const VIEWS = {};
 const S = { token: sessionStorage.getItem("sv-token"), name: sessionStorage.getItem("sv-name"),
             route: null, timer: null, gen: 0, painted: {}, ov: null, selected: null, story: null, storyKey: null, storyAt: 0,
             hours: 24, showAll: false, alertsFilter: "open", logFilter: "", accuracySet: null, logAt: 0, accuracy: null,
-            emId: null, hoverAt: null, detailTab: "events" };
+            emId: null, hoverAt: null, detailTab: "events", minimised: new Set() };
 
 // ---------- small helpers ----------
 const $ = (sel, root = document) => root.querySelector(sel);
@@ -179,8 +179,14 @@ const Sound = {
     soundNote();
   },
   running() { return !!this.ctx && this.ctx.state === "running"; },
-  start() { if (this.timer) return; this.unlock(); this.beep(); this.timer = setInterval(() => this.beep(), 2600); },
-  stop() { clearInterval(this.timer); this.timer = null; },
+  start(slow) {                                    // fast: the pop-up is open; slow: a reminder while the red bar shows
+    const every = slow ? 20000 : 2600;
+    if (this.timer && this.every === every) return;
+    clearInterval(this.timer); this.every = every; this.unlock();
+    if (!slow) this.beep();
+    this.timer = setInterval(() => this.beep(), every);
+  },
+  stop() { clearInterval(this.timer); this.timer = null; this.every = null; },
   beep() {                                        // three short pulses, then a pause: a high-priority pattern
     soundNote();
     if (!this.running()) return;
@@ -210,7 +216,7 @@ function showApp() {
 }
 function logout(message) {
   clearTimeout(S.timer); S.gen++;
-  Sound.stop(); hideEmergency();
+  Sound.stop(); hideEmergency(); S.minimised = new Set(); renderBar([]);
   sessionStorage.clear(); S.token = null; S.painted = {}; S.ov = null; S.story = null; S.selected = null;
   $("#app").hidden = true; $("#login").hidden = false; $("#view").innerHTML = ""; $("#limits-modal").hidden = true;
   const note = $("#login-error");
@@ -299,7 +305,9 @@ function countdownText(deadline) {
 }
 function tickCountdowns() { $$("[data-deadline]").forEach(el => { el.textContent = countdownText(Number(el.dataset.deadline)); }); }
 setInterval(tickCountdowns, 1000);
-const countdown = alert => `<span class="countdown" data-deadline="${ms(alert.created_at) + ESCALATE_MS}">${esc(countdownText(ms(alert.created_at) + ESCALATE_MS))}</span>`;
+// The countdown's text is filled in by tickCountdowns, so the HTML around it stays the same and is not redrawn
+// every refresh (a redraw would replace the Acknowledge button under the user's pointer).
+const countdown = alert => `<span class="countdown" data-deadline="${ms(alert.created_at) + ESCALATE_MS}"></span>`;
 
 let resizeTimer;
 window.addEventListener("resize", () => {
@@ -340,66 +348,95 @@ $("#demo").addEventListener("click", async () => {
   } finally { b.disabled = false; }
 });
 
-// ---------- the emergency overlay (Act now) ----------
+// ---------- the emergency alert (Act now): a pop-up, or a red bar while the clinician looks at the patient ----------
+// A new alert opens the pop-up. "View patient first" shrinks it to a red bar at the top of every page (the tone slows to
+// a reminder every 20 s) so the clinician can check the readings before acknowledging. It goes only when acknowledged.
 function emergencies() {
   return (S.ov?.patients || []).filter(p => p.alert)
     .sort((a, b) => (b.alert.escalated - a.alert.escalated) || (ms(a.alert.created_at) - ms(b.alert.created_at)));
 }
 function hideEmergency() {
-  $("#emergency").hidden = true; document.body.classList.remove("emergency");
-  $("#app").inert = false; S.emId = null; S.painted.em = null;
+  $("#emergency").hidden = true; $("#app").inert = false; S.emId = null; S.painted.em = null;
+}
+function renderBar(waiting) {
+  const bar = $("#em-bar");
+  if (!waiting.length) { bar.hidden = true; S.painted.bar = null; return; }
+  const p = waiting[0], a = p.alert;
+  const html = `<span class="em-bar-icon">${icon("alert")}</span>
+    <div class="em-bar-text"><b>${a.escalated ? "ESCALATED" : "ACT NOW"} · ${esc(p.name)}</b><span>${esc(a.reason)}</span>
+      <span class="em-bar-time">${a.escalated ? "Escalation" : "Escalates in"} ${countdown(a)}</span>${waiting.length > 1 ? `<span class="em-bar-more">+${waiting.length - 1} more</span>` : ""}</div>
+    <a class="btn quiet" href="#/patient/${encodeURIComponent(p.id)}">Open patient</a>
+    <button class="btn primary" type="button" data-ack="${a.id}">Acknowledge</button>`;
+  bar.hidden = false;
+  if (paint("bar", bar, html)) tickCountdowns();
 }
 function updateEmergency() {
   const queue = emergencies();
-  if (!queue.length) { if (S.emId != null) hideEmergency(); Sound.stop(); soundNote(); return; }
-  const p = queue[0], a = p.alert, v = a.vitals || {};
+  const open = new Set(queue.map(p => p.alert.id));
+  S.minimised = new Set([...S.minimised].filter(id => open.has(id)));   // acknowledged ones drop out
+  const fresh = queue.filter(p => !S.minimised.has(p.alert.id));
+  const waiting = queue.filter(p => S.minimised.has(p.alert.id));
+  renderBar(waiting);
+  if (!fresh.length) {
+    if (S.emId != null) hideEmergency();
+    if (waiting.length) Sound.start(true); else Sound.stop();
+    soundNote(); return;
+  }
+  const p = fresh[0], a = p.alert, v = a.vitals || {};
   const limit = p.spo2_target;
-  const fact = (k, val, unit, hot, extra = "") => `<div class="em-fact ${hot ? "hot" : ""}"><div class="k">${esc(k)}</div><div class="v">${val}${unit ? `<small>${esc(unit)}</small>` : ""}${extra}</div></div>`;
+  const fact = (k, val, unit, hot) => `<div class="em-fact ${hot ? "hot" : ""}"><div class="k">${esc(k)}</div><div class="v">${val}${unit ? `<small>${esc(unit)}</small>` : ""}</div></div>`;
   const facts = [
-    v.spo2 != null ? fact("Oxygen saturation", esc(Math.round(v.spo2)), "%", limit != null && v.spo2 < limit) : "",
+    v.spo2 != null ? fact("Oxygen", esc(Math.round(v.spo2)), "%", limit != null && v.spo2 < limit) : "",
     limit != null ? fact("Personal limit", esc(limit), "%", false) : "",
-    v.heart_rate != null ? fact("Heart rate", esc(Math.round(v.heart_rate)), "bpm", outside("heart_rate", v.heart_rate, null) || points("heart_rate", v.heart_rate) >= 2) : "",
+    v.heart_rate != null ? fact("Heart rate", esc(Math.round(v.heart_rate)), "bpm", points("heart_rate", v.heart_rate) >= 2) : "",
     v.systolic_bp != null ? fact("Blood pressure", esc(Math.round(v.systolic_bp)), "mmHg", points("systolic_bp", v.systolic_bp) >= 2) : "",
     fact("Started", esc(clock(a.measured_at)), "", false),
-    fact("Readings outside limit", esc(a.readings_in_episode), "", false),
-    fact(a.escalated ? "Escalation" : "Escalation countdown", countdown(a), "", true),
+    fact(a.escalated ? "Escalation" : "Escalates in", countdown(a), "", true),
   ].filter(Boolean).slice(0, 6);
-  const html = `<div class="em-eyebrow">${a.escalated ? "ESCALATED" : "ACT NOW"} — CLINICAL ALERT</div>
-    <h2 class="em-title" id="em-title">${esc(p.name)}</h2>
-    <div class="em-sub">Patient ID ${esc(p.id)} · ${esc(p.age_band)} · ${esc(conditions(p.conditions))} · ${esc(p.kit.join(" + "))}</div>
-    <p class="em-reason" id="em-reason">${esc(a.reason)}. This patient's readings have crossed the point where a clinician needs to act.
-      Review them now, then acknowledge so the team knows you are responding.</p>
+  const html = `<div class="em-eyebrow">${a.escalated ? "ESCALATED" : "ACT NOW"} · CLINICAL ALERT</div>
+    <h2 class="em-title" id="em-title">${esc(p.name)} <span class="em-id">${esc(p.id)}</span></h2>
+    <div class="em-sub">${esc(p.age_band)} · ${esc(conditions(p.conditions))} · ${esc(p.kit.join(" + "))}</div>
+    <p class="em-reason" id="em-reason">${esc(a.reason)}.</p>
     <div class="em-facts">${facts.join("")}</div>
-    ${queue.length > 1 ? `<div class="em-queue">Alert 1 of ${queue.length}: the next one opens after this is acknowledged.</div>` : ""}`;
+    ${fresh.length > 1 ? `<div class="em-queue">Alert 1 of ${fresh.length}</div>` : ""}`;
   const isNew = S.emId !== a.id;
   paint("em", $("#em-body"), html);
   tickCountdowns();
   S.emId = a.id;
-  $("#em-ack").dataset.alert = a.id; $("#em-ack").dataset.patient = p.id;
+  for (const b of [$("#em-ack"), $("#em-view")]) { b.dataset.alert = a.id; b.dataset.patient = p.id; }
   $("#em-ack").disabled = false; $("#em-ack").textContent = "Acknowledge alert";
   if (isNew) {
-    $("#emergency").hidden = false; document.body.classList.add("emergency");
+    $("#emergency").hidden = false;
     $("#app").inert = true; $("#limits-modal").hidden = true;
     $("#em-ack").focus();
   }
-  Sound.start(); soundNote();
+  Sound.start(false); soundNote();
 }
 $("#em-ack").addEventListener("click", async () => {
   const btn = $("#em-ack"), id = btn.dataset.alert, pid = btn.dataset.patient;
   btn.disabled = true; btn.textContent = "Acknowledging…";
   try { await api(`/alerts/${id}/acknowledge`, { method: "POST" }); }
   catch { btn.disabled = false; btn.textContent = "Not saved: try again"; return; }
-  Sound.stop();
   const p = S.ov.patients.find(x => x.id === pid); if (p) p.alert = null;
-  hideEmergency();
+  hideEmergency(); updateEmergency();
   if (location.hash !== `#/patient/${pid}`) location.hash = `#/patient/${encodeURIComponent(pid)}`;
   else { S.storyKey = null; S.painted = {}; refreshNow(); }
 });
+function viewPatientFirst() {                         // not a dismissal: the alert stays as a red bar until acknowledged
+  const btn = $("#em-view"), pid = btn.dataset.patient;
+  S.minimised.add(Number(btn.dataset.alert));
+  hideEmergency(); updateEmergency();
+  if (location.hash !== `#/patient/${pid}`) location.hash = `#/patient/${encodeURIComponent(pid)}`;
+}
+$("#em-view").addEventListener("click", viewPatientFirst);
 $("#em-sound").addEventListener("click", () => Sound.unlock());
-document.addEventListener("keydown", ev => {             // the overlay cannot be closed: only Acknowledge ends it
+document.addEventListener("keydown", ev => {
   if ($("#emergency").hidden) return;
-  if (ev.key === "Escape") ev.preventDefault();
-  if (ev.key === "Tab") { ev.preventDefault(); $("#em-ack").focus(); }
+  if (ev.key === "Escape") { ev.preventDefault(); viewPatientFirst(); }
+  if (ev.key === "Tab") {                             // keep focus on the pop-up's two buttons
+    ev.preventDefault();
+    (document.activeElement === $("#em-ack") ? $("#em-view") : $("#em-ack")).focus();
+  }
 });
 
 // ---------- Overview: the selected patient's workspace ----------
