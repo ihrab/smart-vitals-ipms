@@ -59,7 +59,7 @@ I played the same day through three designs while a COPD patient had **no signal
 - An alert nobody acknowledges in 10 minutes is shown as **escalated**.
 
 ## 7. Tests (`tests/`, run `pytest`)
-52 automatic tests. The important ones match the test plan: T3 (Critical → alert with ID, vitals, time), T4 (403), T7 (dropout → no false alert), T8 (late reading), T9 (impossible value), T10 (same message twice → one alert), T11 (a limit for one patient only).
+95 automatic tests. The important ones match the test plan: T3 (Critical → alert with ID, vitals, time), T4 (403), T7 (dropout → no false alert), T8 (late reading), T9 (impossible value), T10 (same message twice → one alert), T11 (a limit for one patient only).
 
 ## 8. Containers (`Dockerfile`, `docker-compose.yml`)
 Three services from one image – API, dashboard, simulator – started with `docker compose up --build`. Containers make the system run the same on any computer.

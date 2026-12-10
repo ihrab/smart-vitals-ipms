@@ -1,6 +1,6 @@
 # Test plan (Output 4)
 
-Every requirement has at least one test. Automatic tests run with `pytest` (52 passing: `docs/results/test_run.md`). Rows marked **manual** need a screenshot for the report.
+Every requirement has at least one test. Automatic tests run with `pytest` (95 passing: `docs/results/test_run.md`). Rows marked **manual** need a screenshot for the report.
 
 | ID | Requirement | What I do | Expected | Result and evidence | Pass? |
 |---|---|---|---|---|---|
@@ -9,13 +9,13 @@ Every requirement has at least one test. Automatic tests run with `pytest` (52 p
 | T3 | R4 | Send one Critical reading for P001 | One alert to P001's clinician, with patient ID, vitals and timestamp | Alert for Community clinician 1 only, with vitals, measured time and reason (`test_T3_...`) | ✅ |
 | T4 | R5 | Community clinician 2 asks for Community clinician 1's patient | Refused (HTTP 403) | 403 on patient, readings, alerts and thresholds; 401 with no token or a wrong password (`test_T4_...`) | ✅ |
 | T5 | R6 | Send P001's readings out of order, then ask for history | All readings in time order | In measured-time order (`test_T5_...`) | ✅ |
-| T6 | R8 | Open P003 on the dashboard (**manual**) | Trend chart of each vital sign | Charts for HR, SpO2, BP, temperature with Warning/Critical marked. Screenshot: `docs/results/screenshots/T6_trends_P003.png` (P003's COPD episode: HR and temperature up, SpO2 down to ~84%, Warning readings marked) | ✅ |
+| T6 | R8 | Open P003 in the doctor's portal (**manual**) | A trend chart for each measurement the patient's kit sends | Monitoring history shows one measurement at a time (Oxygen, Heart rate, Breathing, Skin temp for P003's watch) over 6 h, 24 h or 3 days, with the patient's usual value, personal limit and alerts marked; gaps stay gaps. Screenshot (10 Dec 2026): `docs/results/screenshots/portal_patient_history.png`. The first check, on the earlier Streamlit dashboard, is kept as `T6_trends_P003.png` | ✅ |
 | T7 | R9 | A reading with every vital missing (sensor dropout) | No crash, no false alert | Status "Unknown", no alert (`test_T7_...`) | ✅ |
 | T8 | R9 | A Critical reading arrives 5 minutes late | Stored in the right time order, no duplicate alert | Stored before the earlier-arriving one; one alert (`test_T8_...`) | ✅ |
 | T9 | R9 | Heart rate 250 arrives | Flagged as a sensor error, no Critical alert | `sensor_error = heart_rate=250.0`, no alert (`test_T9_...`); phone also sets it aside (`test_duplicate_and_impossible_values`) | ✅ |
 | T10 | R9 | The same message arrives twice | One alert only | Second copy "duplicate ignored"; 1 reading, 1 alert (`test_T10_...`). Simulator: 89 resends ignored | ✅ |
 | T11 | R10 | Set SpO2 limit 94 for P001 only | Alerts change for P001, not for other patients | P001 alerts at 93%; P002 does not; Community clinician 2 cannot change it (403) (`test_T11_...`) | ✅ |
-| T12 | R11 | `docker compose up --build` on a clean machine (**manual**) | All services start; the API answers | Run 10 Nov 2026: api healthy, dashboard and simulator running, readings stored; evidence `docs/results/docker_run.md` | ✅ |
+| T12 | R11 | `docker compose up --build` on a clean machine (**manual**) | All services start; the API answers | Re-run 10 Dec 2026 on a fresh copy from GitHub, built with no cache: api healthy, portal and simulator running, log-in through the portal works, readings stored, and all 95 tests pass in the new image (first run 10 Nov 2026); evidence `docs/results/docker_run.md` | ✅ |
 
 ## Extra tests (beyond the plan)
 

@@ -62,7 +62,7 @@ copy .env.example .env                               # edit the values
 python -m app.seed                                   # demo clinicians and patients
 uvicorn app.main:app --host 127.0.0.1 --port 8000    # terminal 1: the API, and the portal at http://127.0.0.1:8000/portal
 python -m simulator.run                              # terminal 2: 24 h of history, then live (add --demo for the emergency)
-pytest                                               # 91 automatic tests (on Windows with Smart App Control: run them in Docker)
+pytest                                               # 95 automatic tests (on Windows with Smart App Control: run them in Docker)
 ```
 
 **Rebuild the model from the open data**
