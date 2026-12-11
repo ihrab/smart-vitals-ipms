@@ -21,13 +21,12 @@ A prototype for MedLink Community Health Trust. Wearables send vital signs throu
 4. Open http://localhost:8080 and log in:
    - **Username:** `community1` (or `community2`, `ward1`)
    - **Password:** the `SEED_PASSWORD` in your `.env` (`choose-a-demo-password` if you kept the example)
-
-The simulator first replays 24 hours of history (about 6 minutes), then sends live readings.
+5. **Wait about 6 minutes.** The simulator first replays the last 24 hours of readings. Until it finishes, patients show **"No signal"**: this is normal, not an error. To watch its progress, run `docker compose logs -f simulator`: it prints `Live monitoring` when it is ready.
 
 ## Things to try
 - **Overview:** which patients need attention first.
 - **Open a patient:** their vital signs and history (6 h, 24 h or 3 days).
-- **Demo mode:** move the pointer to the left edge to open the menu and switch on Demo mode. Two patients deteriorate and an emergency alert pops up within about 2 minutes. Switch it off and they recover.
+- **Demo mode** (once step 5 has finished): move the pointer to the left edge to open the menu and switch on Demo mode. Two patients deteriorate and an emergency alert pops up within about 2 minutes. Switch it off and they recover.
 - **The API and its documentation:** http://localhost:8000/docs
 
 ## Run the automatic tests (95 tests)
