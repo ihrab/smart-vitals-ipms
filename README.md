@@ -6,10 +6,11 @@ A prototype for MedLink Community Health Trust. Wearables send vital signs throu
 **Educational prototype only: not a medical device. No real patient data is used.**
 
 ## What you need
-[Docker Desktop](https://www.docker.com/products/docker-desktop/), running.
+- [Docker Desktop](https://www.docker.com/products/docker-desktop/), open and running
+- Internet the first time (it downloads packages)
 
 ## How to run it
-1. Open a terminal in this folder (PowerShell on Windows).
+1. Unzip and open a terminal in the `smart-vitals-ipms` folder (Windows: right-click the folder, Open in Terminal).
 2. Create the settings file (you can keep the example values):
    ```bash
    cp .env.example .env
@@ -33,6 +34,11 @@ A prototype for MedLink Community Health Trust. Wearables send vital signs throu
 ```bash
 docker compose run --rm -v "${PWD}:/repo" -w /repo -e SMART_VITALS_DB=/tmp/test.db -e DEMO_CONTROLS=0 api sh -c "pip install -q pytest httpx && python -m pytest -q"
 ```
+
+## If it doesn't work
+- Docker error: open Docker Desktop first and wait until it's running.
+- Every patient shows "No signal": wait about 6 minutes (step 5).
+- Password not accepted: use the `SEED_PASSWORD` in `.env`. If you changed it after the first start, run `docker compose down -v`, then step 3 again.
 
 ## Stop it
 Press `Ctrl+C`, then run `docker compose down`.

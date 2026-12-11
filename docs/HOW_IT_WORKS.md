@@ -64,7 +64,7 @@ I played the same day through three designs while a COPD patient had **no signal
 ## 8. Containers (`Dockerfile`, `docker-compose.yml`)
 Three services from one image – API, dashboard, simulator – started with `docker compose up --build`. Containers make the system run the same on any computer.
 
-## 9. Honest limitations (say these – they earn marks)
+## 9. Limitations
 1. The model mostly re-learns the NEWS2-based rule; the link to real sepsis was much weaker (14% vs 10% of patients alerted).
 2. Trained on ICU patients, used for people at home (domain shift); not tested on real home wearable data.
 3. Wrist SpO2 can overestimate oxygen for people with darker skin (Sjoding et al., 2020).
