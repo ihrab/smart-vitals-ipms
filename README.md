@@ -75,7 +75,7 @@ python experiments/edge_vs_cloud.py  # edge vs cloud vs split
 ```
 
 ## Repository map
-`app/` API · `edge/` phone gateway · `simulator/` wearable kit · `dashboard/` clinician view · `src/` shared code (labelling rule, features, risk groups, data pipeline) · `notebooks/` model experiments · `experiments/` measurements · `models/` saved model · `tests/` pytest · `docs/` checklist, ADRs, results, ethics, report · `scripts/` data download and build.
+`app/` API · `edge/` phone gateway · `simulator/` wearable kit · `portal/` doctor's portal · `src/` shared code (labelling rule, features, risk groups, data pipeline) · `notebooks/` model experiments · `experiments/` measurements · `models/` saved model · `tests/` pytest · `docs/` checklist, ADRs, results, ethics, report · `scripts/` data download and build.
 
 ## Assumptions and limitations
 All assumptions: [`docs/assumptions.md`](docs/assumptions.md). The main limitations: the labels come from a rule, so the model largely re-learns it; the model is trained on ICU patients and has not been tested on real home-wearable data; wrist SpO2 can be less accurate for patients with darker skin; SQLite and a shared device key are prototype choices. Ethics, security (threat model), privacy and sustainability: [`docs/ethics-security-checklist.md`](docs/ethics-security-checklist.md).
